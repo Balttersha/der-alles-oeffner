@@ -522,6 +522,7 @@
   // Tabellen-Logik (Formel-Engine + Hex-Dump) aus dem geteilten, getesteten Modul.
   // src/lib/formulas.js wird in index.html VOR renderer.js geladen (window.AOLib).
   const { colLetter, colIndexFromLetters, evalFormula, cellDisplay, hexDumpLines, filterSheet } = window.AOLib;
+  const { canvasToPdf, rectToPdf, pathToPdf } = window.AOPdf;
 
   function buildXlsx(tab, pane, data, opts) {
     opts = opts || {};
@@ -765,7 +766,7 @@
     let scale = 1.1;
     let pdfDoc = null;
     let selectedPage = 0;
-    let highlightMode = false;
+    let tool = 'none'; // 'none' | 'highlight' | 'draw' | 'note'
 
     const mkBtn = (label, title, fn) => {
       const b = document.createElement('button');
@@ -783,12 +784,17 @@
     search.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(search.value); });
     const spacer = document.createElement('span'); spacer.style.flex = '1';
     const zoomLabel = document.createElement('span'); zoomLabel.className = 'pdf-zoom';
-    const btnHl = mkBtn('Markieren', 'Bereich gelb markieren', () => {
-      highlightMode = !highlightMode;
-      btnHl.classList.toggle('btn-primary', highlightMode);
-      body.classList.toggle('hl-mode', highlightMode);
-      setStatus(highlightMode ? 'Markier-Modus: Bereich aufziehen' : 'Markier-Modus aus');
-    });
+    function setTool(t, btn) {
+      tool = (tool === t) ? 'none' : t;
+      [btnHl, btnDraw, btnNote].forEach((b) => b.classList.remove('btn-primary'));
+      if (tool !== 'none') btn.classList.add('btn-primary');
+      body.classList.toggle('tool-mode', tool !== 'none');
+      const hint = { highlight: 'Markieren: Bereich aufziehen', draw: 'Zeichnen: mit gedrückter Maus ziehen', note: 'Notiz: auf die Seite klicken' };
+      setStatus(tool === 'none' ? 'Werkzeug aus' : hint[tool]);
+    }
+    const btnHl = mkBtn('Markieren', 'Bereich gelb markieren', () => setTool('highlight', btnHl));
+    const btnDraw = mkBtn('Zeichnen', 'Freihand zeichnen', () => setTool('draw', btnDraw));
+    const btnNote = mkBtn('Notiz', 'Text-Notiz setzen', () => setTool('note', btnNote));
 
     toolbar.append(
       info, search, spacer,
@@ -800,7 +806,8 @@
       mkBtn('Extrahieren', 'Seite als neue PDF', () => guard(extractPage)),
       mkBtn('Zusammenführen', 'Weitere PDF anhängen', () => guard(mergePdf)),
       mkBtn('Teilen', 'Aktuelle Seite herauslösen', () => guard(extractPage)),
-      btnHl,
+      btnHl, btnDraw, btnNote,
+      mkBtn('Formular', 'Formularfelder ausfüllen', () => guard(openForm)),
       mkBtn('Text exportieren', 'Gesamten Text als Notiz', () => guard(exportText))
     );
 
@@ -883,52 +890,122 @@
         wrap.appendChild(canvas);
         cont.appendChild(wrap);
         await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-        attachHighlight(wrap, n - 1);
+        attachTools(wrap, n - 1);
       }
     }
 
-    // Markieren: Rechteck aufziehen -> als gelbe Flaeche ins PDF backen
-    function attachHighlight(wrap, pageIndex) {
-      let start = null, preview = null;
+    // Werkzeuge: Markieren (Rechteck), Zeichnen (Freihand), Notiz (Text) - ins PDF gebacken
+    function attachTools(wrap, pageIndex) {
+      let start = null, preview = null, drawing = null, svg = null;
+      const at = (e) => { const r = wrap.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
       wrap.addEventListener('mousedown', (e) => {
-        if (!highlightMode) return;
-        const r = wrap.getBoundingClientRect();
-        start = { x: e.clientX - r.left, y: e.clientY - r.top };
-        preview = document.createElement('div');
-        preview.className = 'hl-preview';
-        wrap.appendChild(preview);
+        if (tool === 'none') return;
         e.preventDefault();
+        const pt = at(e);
+        if (tool === 'highlight') {
+          start = pt;
+          preview = document.createElement('div'); preview.className = 'hl-preview'; wrap.appendChild(preview);
+        } else if (tool === 'draw') {
+          drawing = [pt];
+          svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('class', 'draw-preview');
+          svg.setAttribute('width', wrap.clientWidth); svg.setAttribute('height', wrap.clientHeight);
+          const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+          poly.setAttribute('fill', 'none'); poly.setAttribute('stroke', '#e0322f'); poly.setAttribute('stroke-width', '2');
+          svg.appendChild(poly); svg._poly = poly; wrap.appendChild(svg);
+        } else if (tool === 'note') {
+          const text = prompt('Notiz-Text:');
+          if (text) guard(() => bakeNote(pageIndex, pt, text));
+        }
       });
       wrap.addEventListener('mousemove', (e) => {
-        if (!start || !preview) return;
-        const r = wrap.getBoundingClientRect();
-        const x = e.clientX - r.left, y = e.clientY - r.top;
-        preview.style.left = Math.min(start.x, x) + 'px';
-        preview.style.top = Math.min(start.y, y) + 'px';
-        preview.style.width = Math.abs(x - start.x) + 'px';
-        preview.style.height = Math.abs(y - start.y) + 'px';
+        const p = at(e);
+        if (preview && start) {
+          preview.style.left = Math.min(start.x, p.x) + 'px'; preview.style.top = Math.min(start.y, p.y) + 'px';
+          preview.style.width = Math.abs(p.x - start.x) + 'px'; preview.style.height = Math.abs(p.y - start.y) + 'px';
+        } else if (drawing && svg) {
+          drawing.push(p);
+          svg._poly.setAttribute('points', drawing.map((q) => q.x + ',' + q.y).join(' '));
+        }
       });
       wrap.addEventListener('mouseup', (e) => {
-        if (!start || !preview) return;
-        const r = wrap.getBoundingClientRect();
-        const end = { x: e.clientX - r.left, y: e.clientY - r.top };
-        preview.remove(); preview = null;
-        const rect = start; start = null;
-        if (Math.abs(end.x - rect.x) > 5 && Math.abs(end.y - rect.y) > 5) {
-          guard(() => bakeHighlight(pageIndex, { x0: rect.x, y0: rect.y, x1: end.x, y1: end.y }));
+        const end = at(e);
+        if (preview && start) {
+          preview.remove(); const rect = start; start = null; preview = null;
+          if (Math.abs(end.x - rect.x) > 5 && Math.abs(end.y - rect.y) > 5)
+            guard(() => bakeHighlight(pageIndex, { x0: rect.x, y0: rect.y, x1: end.x, y1: end.y }));
+        } else if (drawing && svg) {
+          const pts = drawing; svg.remove(); drawing = null; svg = null;
+          if (pts.length > 1) guard(() => bakeDraw(pageIndex, pts));
         }
+      });
+      wrap.addEventListener('mouseleave', () => {
+        if (preview) { preview.remove(); preview = null; start = null; }
+        if (svg) { svg.remove(); svg = null; drawing = null; }
       });
     }
 
     async function bakeHighlight(pageIndex, rc) {
       const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
       const pg = src.getPage(pageIndex);
-      const x0 = Math.min(rc.x0, rc.x1) / scale, x1 = Math.max(rc.x0, rc.x1) / scale;
-      const y0 = Math.min(rc.y0, rc.y1) / scale, y1 = Math.max(rc.y0, rc.y1) / scale;
-      const ph = pg.getHeight();
-      pg.drawRectangle({ x: x0, y: ph - y1, width: x1 - x0, height: y1 - y0, color: PDFLib.rgb(1, 0.9, 0.2), opacity: 0.4 });
+      const r = rectToPdf(rc, scale, pg.getHeight());
+      pg.drawRectangle({ x: r.x, y: r.y, width: r.width, height: r.height, color: PDFLib.rgb(1, 0.9, 0.2), opacity: 0.4 });
       tab.pdfBytes = await src.save(); markDirty(tab); await reload();
       setStatus('Markierung hinzugefügt');
+    }
+
+    async function bakeDraw(pageIndex, points) {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      const pg = src.getPage(pageIndex);
+      const pts = pathToPdf(points, scale, pg.getHeight());
+      for (let i = 1; i < pts.length; i++) {
+        pg.drawLine({ start: pts[i - 1], end: pts[i], thickness: 2 / scale, color: PDFLib.rgb(0.88, 0.2, 0.18) });
+      }
+      tab.pdfBytes = await src.save(); markDirty(tab); await reload();
+      setStatus('Zeichnung hinzugefügt');
+    }
+
+    async function bakeNote(pageIndex, pt, text) {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      const pg = src.getPage(pageIndex);
+      const p = canvasToPdf(pt.x, pt.y, scale, pg.getHeight());
+      pg.drawText(text, { x: p.x, y: Math.max(2, p.y - 12), size: 12, color: PDFLib.rgb(0.85, 0.15, 0.12) });
+      tab.pdfBytes = await src.save(); markDirty(tab); await reload();
+      setStatus('Notiz hinzugefügt');
+    }
+
+    async function openForm() {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      const form = src.getForm();
+      const fields = form.getFields();
+      if (!fields.length) { setStatus('Dieses PDF hat keine Formularfelder.'); return; }
+      const rows = fields.map((f, i) => {
+        const name = f.getName();
+        const type = f.constructor.name.replace('PDF', '');
+        let cur = '';
+        try { if (typeof f.getText === 'function') cur = f.getText() || ''; } catch (e) {}
+        const isCheck = type.includes('CheckBox');
+        const checked = isCheck && typeof f.isChecked === 'function' && f.isChecked();
+        const input = isCheck
+          ? `<input type="checkbox" data-fi="${i}" ${checked ? 'checked' : ''}>`
+          : `<input type="text" data-fi="${i}" value="${escapeHtml(cur)}" style="width:60%">`;
+        return `<div class="form-row"><label>${escapeHtml(name)} <span class="form-type">${escapeHtml(type)}</span></label>${input}</div>`;
+      }).join('');
+      showOverlay('Formular ausfüllen (' + fields.length + ' Felder)',
+        rows + '<button class="btn btn-primary form-apply">Übernehmen &amp; speichern</button>');
+      const ov = document.querySelector('.overlay:last-child');
+      ov.querySelector('.form-apply').addEventListener('click', async () => {
+        ov.querySelectorAll('[data-fi]').forEach((el) => {
+          const f = fields[+el.dataset.fi];
+          try {
+            if (el.type === 'checkbox') { el.checked ? f.check() : f.uncheck(); }
+            else if (typeof f.setText === 'function') { f.setText(el.value); }
+          } catch (e) {}
+        });
+        tab.pdfBytes = await src.save(); markDirty(tab); ov.remove(); await reload();
+        setStatus('Formular gespeichert');
+      });
     }
 
     async function rotatePage() {
@@ -1021,7 +1098,10 @@
       extract: () => guard(extractPage), merge: () => guard(mergePdf),
       exportText: () => guard(exportText), search: (q) => doSearch(q),
       select: (i) => { selectedPage = i; markSelected(); },
-      pages: () => (pdfDoc ? pdfDoc.numPages : 0)
+      pages: () => (pdfDoc ? pdfDoc.numPages : 0),
+      form: () => guard(openForm),
+      testDraw: () => guard(() => bakeDraw(selectedPage, [{ x: 70, y: 70 }, { x: 160, y: 150 }, { x: 250, y: 90 }])),
+      testNote: () => guard(() => bakeNote(selectedPage, { x: 90, y: 90 }, 'Test-Notiz'))
     };
   }
 

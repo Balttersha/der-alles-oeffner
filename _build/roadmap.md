@@ -33,8 +33,8 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] PDF → Text exportieren (als neue Notiz)
 - [x] Annotieren: Bereich gelb markieren (ins PDF gebacken)
 - [x] PDF speicherbar (geänderte Seiten als .pdf schreiben)
-- [ ] Freihand-Zeichnen + Text-Notizen (offen, größer)
-- [ ] Formulare ausfüllen (offen, größer)
+- [x] Freihand-Zeichnen + Text-Notizen (ins PDF gebacken, Koordinaten test-driven)
+- [x] Formulare ausfüllen (Textfelder + Checkboxen, Round-Trip getestet)
 
 ## Welle 4 — Office tiefer  ✅ KERN FERTIG
 - [x] Word: Schriftgröße, Textfarbe, Ausrichtung, Tabelle/Bild einfügen, Rechtschreibung (de)

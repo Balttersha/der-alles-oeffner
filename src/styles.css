@@ -526,11 +526,20 @@ body.light .media-pane { background: #e7eaf0; }
 }
 .pdf-page-wrap { position: relative; margin: 0 auto 18px; }
 .pdf-page-wrap canvas.pdf-page { margin: 0; display: block; }
-.pdf-body.hl-mode .pdf-page-wrap { cursor: crosshair; }
+.pdf-body.tool-mode .pdf-page-wrap { cursor: crosshair; }
 .hl-preview {
   position: absolute; background: rgba(255,230,0,0.35);
   border: 1px solid rgba(200,170,0,0.8); pointer-events: none;
 }
+.draw-preview { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+/* PDF-Formular-Overlay */
+.overlay-card { max-height: 82vh; overflow-y: auto; }
+.form-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.form-row label { font-size: 13px; }
+.form-type { color: var(--faint); font-size: 11px; }
+.form-apply { margin-top: 16px; }
+.form-row input[type="text"] { background: var(--bg-3); border: 1px solid var(--line-2); color: var(--text); border-radius: 6px; padding: 5px 8px; }
 
 /* ======================================================================
    Welle 4 — Excel-Formeln / Diagramm-Overlay
