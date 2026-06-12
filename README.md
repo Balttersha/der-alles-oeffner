@@ -52,6 +52,18 @@ npm install
 npm start
 ```
 
+## Tests
+
+```bash
+npm test
+```
+
+27 automatische Tests (Node-Test-Runner, ohne Extra-Abhängigkeit) sichern die
+fehleranfälligen Teile ab: die Excel-Formel-Engine (`src/lib/formulas.js`), die
+Datei-Parser (`lib/parsers.js`: RTF/XML/ODT/PPTX/ZIP) und die Datei-Round-Trips
+(xlsx, csv, docx, pdf, prettier). Diese Logik liegt bewusst in geteilten Modulen,
+die der Renderer/Hauptprozess **und** die Tests nutzen — keine Duplikate.
+
 ## Als `.exe` bauen (Installer)
 
 ```bash

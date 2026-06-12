@@ -61,6 +61,24 @@ prüfen. Erst dann gilt der Build als fertig.
 Existenz. 0 Byte → Race annehmen (isoliert wiederholen), nicht den Renderer verdächtigen.
 **Integration-Target:** Regel 2 (Mess-Hygiene). **Status:** notiert.
 
+### L11 — Reine Logik in geteilte UMD/CommonJS-Module auslagern macht sie testbar — danach BEIDES verifizieren (GLOBAL)
+**Erkenntnis:** Die fehleranfällige Logik (Formel-Engine, Datei-Parser) lag im
+Renderer-IIFE / Main-Scope und war so nicht unit-testbar. Auslagern in `src/lib/
+formulas.js` (UMD: `window.AOLib` + `module.exports`) und `lib/parsers.js` (CommonJS)
+→ App lädt es per `<script>`/`require`, Node-Tests per `require` — EINE Quelle, keine
+Duplikate. Ergebnis: 27 Tests mit Node's eingebautem Runner, ohne Extra-Abhängigkeit.
+**Globales Prinzip:** Testbarkeit kommt von der Modul-Grenze, nicht vom Test-Framework.
+Reine Logik aus UI-/Framework-Scopes in geteilte Module ziehen (UMD, wenn Browser+Node
+sie brauchen). Nach so einem Refactor IMMER beides prüfen: Tests grün UND App läuft
+weiter (gleicher echter Pfad), denn das Verschieben kann den App-Pfad brechen
+(Lade-Reihenfolge, fehlende Datei im Paket). Und: ausgelagerte Dateien außerhalb von
+`src/` in `build.files` aufnehmen, sonst fehlen sie im Installer.
+**Arbeitsweg:** 1) reine Funktionen identifizieren, 2) in UMD/CJS-Modul ziehen,
+3) App auf das Modul umstellen (Alias/`require`), 4) `npm test` (node --test, eingebaut),
+5) App am echten Pfad nachverifizieren, 6) bei Packaging: Modulpfad in `build.files` +
+gepacktes Artefakt smoke-testen (Modul im asar?). **Integration-Target:** CLAUDE.md
+Regel 2 (Test-Disziplin). **Status:** notiert.
+
 ### L10 — PowerShell-Commit-Messages ohne doppelte Anführungszeichen (Arbeitsweg)
 **Erkenntnis:** Mehrere Commits scheiterten, weil die here-string-Commit-Nachricht
 `"…"` enthielt → git zerlegte die Nachricht in Pathspecs. **Arbeitsweg:** Commit-
