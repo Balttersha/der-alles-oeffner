@@ -1,0 +1,41 @@
+{
+  "name": "alles-oeffner",
+  "version": "0.1.0",
+  "description": "Universal-Datei-Editor - Text, Code, Office (Word/Excel), PDF-Ansicht",
+  "main": "main.js",
+  "author": "Kevin",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "codemirror": "^5.65.16",
+    "html-to-docx": "^1.8.0",
+    "mammoth": "^1.8.0",
+    "marked": "4.3.0",
+    "pdfjs-dist": "3.11.174",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.kevin.allesoeffner",
+    "productName": "AllesOeffner",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "node_modules/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
