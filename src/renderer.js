@@ -521,7 +521,7 @@
 
   // Tabellen-Logik (Formel-Engine + Hex-Dump) aus dem geteilten, getesteten Modul.
   // src/lib/formulas.js wird in index.html VOR renderer.js geladen (window.AOLib).
-  const { colLetter, colIndexFromLetters, evalFormula, cellDisplay, hexDumpLines, filterSheet } = window.AOLib;
+  const { colLetter, colIndexFromLetters, evalFormula, cellDisplay, hexDumpLines, filterSheet, formatXml } = window.AOLib;
   const { canvasToPdf, rectToPdf, pathToPdf } = window.AOPdf;
 
   function buildXlsx(tab, pane, data, opts) {
@@ -1421,15 +1421,44 @@
   }
 
   async function checkUpdate() {
-    const i = await window.api.appInfo();
-    showOverlay('Nach Updates suchen',
-      '<p>Installierte Version: <b>' + i.version + '</b></p>' +
-      '<p style="color:var(--muted);line-height:1.6">Automatische Updates benötigen einen konfigurierten Release-Server (z. B. GitHub Releases). Die Anbindung ist im README beschrieben.</p>');
+    setStatus('Suche nach Updates ...');
+    const r = await window.api.checkUpdate();
+    if (!r) return;
+    if (r.status === 'dev') {
+      showOverlay('Nach Updates suchen',
+        '<p>Installierte Version: <b>' + r.current + '</b></p>' +
+        '<p style="color:var(--muted);line-height:1.6">Die Update-Prüfung ist nur in der installierten App aktiv (nicht im Entwicklungsmodus).</p>');
+    } else if (r.status === 'available') {
+      showOverlay('Update verfügbar',
+        '<p>Neue Version <b>' + escapeHtml(r.version) + '</b> verfügbar (installiert: ' + escapeHtml(r.current) + ').</p>' +
+        '<button class="btn btn-primary up-dl">Herunterladen &amp; installieren</button>');
+      const ov = document.querySelector('.overlay:last-child');
+      ov.querySelector('.up-dl').addEventListener('click', async () => {
+        setStatus('Lade Update ...'); ov.remove();
+        const d = await window.api.downloadUpdate();
+        if (!d || !d.ok) setStatus('Update fehlgeschlagen: ' + (d && d.error));
+      });
+    } else if (r.status === 'current') {
+      showOverlay('Aktuell', '<p>Du hast bereits die neueste Version (<b>' + escapeHtml(r.current) + '</b>).</p>');
+    } else {
+      showOverlay('Nach Updates suchen',
+        '<p>Es konnte nicht nach Updates gesucht werden.</p>' +
+        '<p style="color:var(--muted);line-height:1.6">' + escapeHtml(r.error || '') +
+        '<br>Vermutlich ist noch kein Release-Server (GitHub Releases) eingerichtet — siehe README.</p>');
+    }
+    setStatus('Bereit');
   }
 
   async function formatActive() {
     const tab = current();
     if (!tab || !tab.cm || tab.readOnly) return;
+    if (tab.formatExt === 'xml' || tab.formatExt === 'svg') {
+      const cur = tab.cm.getCursor();
+      tab.cm.setValue(formatXml(tab.cm.getValue()));
+      tab.cm.setCursor(cur);
+      setStatus('XML formatiert ✓');
+      return;
+    }
     const parser = prettierParser(tab.formatExt);
     if (!parser) { setStatus('Formatieren für diesen Dateityp nicht möglich'); return; }
     setStatus('Formatiere ...');
@@ -1482,6 +1511,9 @@
   // Datei per Doppelklick / "Öffnen mit" aus dem Betriebssystem
   window.api.onOpenFile((p) => openPath(p));
 
+  // Hinweis, wenn beim Start ein Update gefunden wurde
+  window.api.onUpdateAvailable((v) => setStatus('Update verfügbar: Version ' + v + ' — Hilfe → Nach Updates suchen'));
+
   // Drag & Drop
   window.addEventListener('dragover', (e) => { e.preventDefault(); });
   window.addEventListener('drop', async (e) => {
@@ -1522,6 +1554,6 @@
     format: formatActive, preview2: togglePreview, kind: () => { const t = current(); return t ? t.kind : null; },
     pdf: () => { const t = current(); return t ? t.pdfActions : null; },
     xlsx: () => { const t = current(); return t ? t.xlsxActions : null; }, exportAs,
-    about: showAbout, encoding: reopenWithEncoding
+    about: showAbout, encoding: reopenWithEncoding, checkUpdate, format2: formatActive
   };
 })();

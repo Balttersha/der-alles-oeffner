@@ -83,10 +83,16 @@ und legt eine Desktop-Verknüpfung an.
 
 ## Auto-Update
 
-Der Versions-/Update-Check (Menü Hilfe → Nach Updates suchen) ist vorhanden. Für
-echtes automatisches Herunterladen muss ein Release-Server angebunden werden
-(z. B. GitHub Releases über `electron-updater` und ein `publish`-Eintrag in der
-Build-Konfiguration). Ohne diesen zeigt der Check nur die installierte Version.
+Auto-Update ist über `electron-updater` verdrahtet: Start-Check, Menü
+„Hilfe → Nach Updates suchen", Herunterladen und Installieren. Damit es greift,
+musst du nur:
+
+1. In `package.json` unter `build.publish` `owner`/`repo` auf dein GitHub-Repo setzen.
+2. Mit höherer `version` neu bauen (`npm run dist`) und das Ergebnis als
+   **GitHub Release** veröffentlichen (die `*.exe`, `latest.yml`, `*.blockmap`).
+
+Dann erkennt die installierte App neue Releases automatisch und bietet das Update an.
+(Im Entwicklungsmodus meldet der Check nur die installierte Version.)
 
 ## Ehrliche Grenzen (bewusst so gebaut)
 
@@ -94,8 +100,9 @@ Build-Konfiguration). Ohne diesen zeigt der Check nur die installierte Version.
   Freihand-Zeichnen, Text-Notizen und Formular-Ausfüllen sind noch offen.
 - **Word:** sehr komplexe Layouts (Spalten, Kopf-/Fußzeilen, eingebettete Objekte)
   werden beim Lesen vereinfacht; Text/Überschriften/Listen sind verlustarm.
-- **Excel:** gespeichert werden Werte und (neu eingegebene) Formeln als Werte;
-  Zellformatierung aus der Originaldatei geht beim Speichern verloren.
+- **Excel:** Werte, Formeln und Zellformat (Fett/Textfarbe/Füllung) werden via
+  exceljs gespeichert. Sehr spezielle Stile (Rahmen, Zahlenformate, Diagramme der
+  Originaldatei) werden nicht abgebildet. `.xls` (altes Format) wird ohne Stile gelesen.
 - **RTF/ODT/ODS/PPTX:** Text-Auszug zum Lesen, keine Bearbeitung.
 - **Große Textdateien (>12 MB):** werden gekürzt und schreibgeschützt angezeigt.
 

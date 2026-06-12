@@ -13,7 +13,10 @@ contextBridge.exposeInMainWorld('api', {
   exportAs: (args) => ipcRenderer.invoke('export:as', args),
   zipExtract: (args) => ipcRenderer.invoke('zip:extract', args),
   appInfo: () => ipcRenderer.invoke('app:info'),
+  checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
+  downloadUpdate: () => ipcRenderer.invoke('app:downloadUpdate'),
   onOpenFile: (callback) => ipcRenderer.on('open-file', (_e, p) => callback(p)),
+  onUpdateAvailable: (callback) => ipcRenderer.on('update-available', (_e, v) => callback(v)),
   // Liefert den echten Dateipfad einer per Drag-and-Drop fallengelassenen Datei.
   getPathForFile: (file) => {
     try { return webUtils.getPathForFile(file); } catch (e) { return null; }

@@ -16,7 +16,7 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 
 ## Welle 2 — Mehr Dateitypen  ✅ FERTIG
 - [x] CSV als echtes Tabellen-Raster (speichert als CSV/TSV)
-- [x] JSON-Baum-Ansicht (aufklappbar) — XML-Format offen (Prettier-Plugin nötig)
+- [x] JSON-Baum-Ansicht (aufklappbar) + XML formatieren (eigener Indenter, test-driven)
 - [x] Code formatieren (Prettier) für JS/TS/JSON/HTML/CSS/SCSS/MD/YAML
 - [x] Hex-Viewer für Binärdateien (erste 256 KB)
 - [x] Audio/Video-Player
@@ -50,5 +50,6 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] „Öffnen mit Der alles Öffner" (fileAssociations) + Doppelklick öffnet Datei (argv)
 - [x] Single-Instance (zweite Instanz öffnet im selben Fenster)
 - [x] Encoding-Wahl (UTF-8 / Latin-1 / Windows-1252) + Großdatei-Schutz (>12 MB)
-- [x] Über-Dialog + Versions-/Update-Check (Auto-Download braucht Release-Server)
-- [~] Auto-Update: Code-Pfad + Hinweis vorhanden, voller Auto-Download braucht GitHub-Releases
+- [x] Über-Dialog + Versions-/Update-Check
+- [x] Auto-Update: electron-updater verdrahtet (Prüfen → Herunterladen → Installieren),
+      Start-Check + Menü; braucht nur noch GitHub-Releases + owner/repo in package.json

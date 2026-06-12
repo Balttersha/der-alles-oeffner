@@ -146,5 +146,25 @@
     return data.filter((row, i) => i === 0 || cellText(row, colIndex).toLowerCase().includes(q));
   }
 
-  return { colLetter, colIndexFromLetters, numOf, cellNum, rangeNums, safeArith, evalFormula, cellDisplay, hexDumpLines, filterSheet };
+  // XML einfach einruecken (kein eval/Lib). Tags auf eigene Zeilen, Tiefe -> 2 Leerzeichen.
+  function formatXml(xml) {
+    const normalized = String(xml).replace(/>\s*</g, '><').trim();
+    const lines = normalized.replace(/></g, '>\n<').split('\n');
+    let indent = 0;
+    const out = [];
+    lines.forEach((lineRaw) => {
+      const line = lineRaw.trim();
+      if (!line) return;
+      const isClosing = /^<\//.test(line);
+      const isSelf = /\/>\s*$/.test(line) || /^<\?/.test(line) || /^<!/.test(line);
+      const isOpen = /^<[^/!?]/.test(line) && !isSelf;
+      const openCloseSame = isOpen && line.indexOf('</') !== -1;
+      if (isClosing) indent = Math.max(0, indent - 1);
+      out.push('  '.repeat(indent) + line);
+      if (isOpen && !openCloseSame) indent++;
+    });
+    return out.join('\n');
+  }
+
+  return { colLetter, colIndexFromLetters, numOf, cellNum, rangeNums, safeArith, evalFormula, cellDisplay, hexDumpLines, filterSheet, formatXml };
 });

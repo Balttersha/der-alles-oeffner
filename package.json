@@ -30,6 +30,13 @@
   "build": {
     "appId": "com.kevin.derallesoeffner",
     "productName": "Der alles Öffner",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "DEIN-GITHUB-NAME",
+        "repo": "der-alles-oeffner"
+      }
+    ],
     "files": [
       "main.js",
       "preload.js",

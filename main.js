@@ -229,6 +229,45 @@ ipcMain.handle('app:info', async () => ({
   node: process.versions.node
 }));
 
+// ---- Auto-Update (electron-updater) ----
+let autoUpdater = null;
+try { autoUpdater = require('electron-updater').autoUpdater; } catch (e) { /* optional */ }
+
+ipcMain.handle('app:checkUpdate', async () => {
+  if (!autoUpdater) return { ok: false, error: 'electron-updater nicht verfügbar' };
+  if (!app.isPackaged) return { ok: true, status: 'dev', current: app.getVersion() };
+  try {
+    autoUpdater.autoDownload = false;
+    const res = await autoUpdater.checkForUpdates();
+    const v = res && res.updateInfo && res.updateInfo.version;
+    return { ok: true, status: (v && v !== app.getVersion()) ? 'available' : 'current', version: v, current: app.getVersion() };
+  } catch (e) {
+    return { ok: false, error: e.message, current: app.getVersion() };
+  }
+});
+
+ipcMain.handle('app:downloadUpdate', async () => {
+  if (!autoUpdater) return { ok: false, error: 'nicht verfügbar' };
+  try {
+    autoUpdater.removeAllListeners('update-downloaded');
+    autoUpdater.once('update-downloaded', () => { try { autoUpdater.quitAndInstall(); } catch (e) {} });
+    await autoUpdater.downloadUpdate();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+function setupAutoUpdate() {
+  if (!autoUpdater || !app.isPackaged) return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.on('update-available', (info) => {
+    if (mainWindow) mainWindow.webContents.send('update-available', info && info.version);
+  });
+  autoUpdater.on('error', () => { /* still: kein Update-Server konfiguriert o.ae. */ });
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+
 // Code formatieren (Prettier laeuft im Hauptprozess)
 ipcMain.handle('code:format', async (_e, { text, parser }) => {
   try {
@@ -549,6 +588,7 @@ if (!gotLock) {
       openFromArgv(process.argv);
       if (pendingFile) { mainWindow.webContents.send('open-file', pendingFile); pendingFile = null; }
     });
+    setupAutoUpdate();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
