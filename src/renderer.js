@@ -418,6 +418,7 @@
     };
     tab.onActivate = () => { cm.refresh(); if (tab.note) setStatus(tab.note); };
     tab.getPayload = () => ({ kind: 'text', text: cm.getValue() });
+    tab.exportHtml = () => ((isMd && window.marked) ? marked.parse(cm.getValue()) : '<pre>' + escapeHtml(cm.getValue()) + '</pre>');
 
     setTimeout(() => cm.refresh(), 40);
   }
@@ -430,45 +431,85 @@
     const bar = document.createElement('div');
     bar.className = 'rt-toolbar';
 
-    const commands = [
-      ['B', 'bold', 'Fett', 'font-weight:700'],
-      ['I', 'italic', 'Kursiv', 'font-style:italic'],
-      ['U', 'underline', 'Unterstrichen', 'text-decoration:underline'],
-      ['H1', 'formatBlock', 'Ueberschrift 1', '', 'H1'],
-      ['H2', 'formatBlock', 'Ueberschrift 2', '', 'H2'],
-      ['P', 'formatBlock', 'Absatz', '', 'P'],
-      ['• Liste', 'insertUnorderedList', 'Aufzaehlung', ''],
-      ['1. Liste', 'insertOrderedList', 'Nummerierte Liste', ''],
-      ['“', 'formatBlock', 'Zitat', '', 'BLOCKQUOTE']
-    ];
-
-    commands.forEach(([label, cmd, title, css, arg]) => {
-      const b = document.createElement('button');
-      b.className = 'rt-btn';
-      b.textContent = label;
-      b.title = title;
-      if (css) b.style.cssText = css;
-      b.addEventListener('mousedown', (e) => e.preventDefault()); // Fokus im Editor halten
-      b.addEventListener('click', () => {
-        ed.focus();
-        if (arg) document.execCommand(cmd, false, arg);
-        else document.execCommand(cmd, false, null);
-        markDirty(tab);
-      });
-      bar.appendChild(b);
-    });
-
     const ed = document.createElement('div');
     ed.className = 'rt-editor';
     ed.contentEditable = 'true';
-    ed.spellcheck = false;
+    ed.spellcheck = true;
+    ed.lang = 'de';
     ed.innerHTML = data.html || '<p></p>';
     ed.addEventListener('input', () => { markDirty(tab); scheduleAutosave(tab); });
+
+    const exec = (cmd, arg) => { ed.focus(); document.execCommand(cmd, false, arg || null); markDirty(tab); };
+
+    function addBtn(label, title, fn, css) {
+      const b = document.createElement('button');
+      b.className = 'rt-btn'; b.textContent = label; b.title = title;
+      if (css) b.style.cssText = css;
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', fn);
+      bar.appendChild(b);
+    }
+    function addSep() { const s = document.createElement('span'); s.className = 'rt-sep'; bar.appendChild(s); }
+
+    addBtn('B', 'Fett', () => exec('bold'), 'font-weight:700');
+    addBtn('I', 'Kursiv', () => exec('italic'), 'font-style:italic');
+    addBtn('U', 'Unterstrichen', () => exec('underline'), 'text-decoration:underline');
+    addBtn('S', 'Durchgestrichen', () => exec('strikeThrough'), 'text-decoration:line-through');
+    addSep();
+
+    // Schriftgroesse
+    const size = document.createElement('select');
+    size.className = 'rt-select'; size.title = 'Schriftgröße';
+    [['Größe', ''], ['Klein', '2'], ['Normal', '3'], ['Groß', '5'], ['Sehr groß', '6']]
+      .forEach(([l, v]) => { const o = document.createElement('option'); o.textContent = l; o.value = v; size.appendChild(o); });
+    size.addEventListener('mousedown', (e) => e.stopPropagation());
+    size.addEventListener('change', () => { if (size.value) exec('fontSize', size.value); size.selectedIndex = 0; });
+    bar.appendChild(size);
+
+    // Textfarbe
+    const color = document.createElement('input');
+    color.type = 'color'; color.className = 'rt-color'; color.title = 'Textfarbe'; color.value = '#222222';
+    color.addEventListener('input', () => exec('foreColor', color.value));
+    bar.appendChild(color);
+    addSep();
+
+    addBtn('H1', 'Überschrift 1', () => exec('formatBlock', 'H1'));
+    addBtn('H2', 'Überschrift 2', () => exec('formatBlock', 'H2'));
+    addBtn('P', 'Absatz', () => exec('formatBlock', 'P'));
+    addBtn('„ “', 'Zitat', () => exec('formatBlock', 'BLOCKQUOTE'));
+    addSep();
+
+    addBtn('⯇', 'Linksbündig', () => exec('justifyLeft'));
+    addBtn('☰', 'Zentriert', () => exec('justifyCenter'));
+    addBtn('⯈', 'Rechtsbündig', () => exec('justifyRight'));
+    addSep();
+
+    addBtn('• Liste', 'Aufzählung', () => exec('insertUnorderedList'));
+    addBtn('1. Liste', 'Nummerierte Liste', () => exec('insertOrderedList'));
+    addSep();
+
+    addBtn('Tabelle', 'Tabelle einfügen', () => {
+      const r = parseInt(prompt('Zeilen?', '3')) || 0;
+      const c = parseInt(prompt('Spalten?', '3')) || 0;
+      if (r < 1 || c < 1) return;
+      let html = '<table style="border-collapse:collapse" border="1"><tbody>';
+      for (let i = 0; i < r; i++) { html += '<tr>'; for (let j = 0; j < c; j++) html += '<td style="padding:6px 10px">&nbsp;</td>'; html += '</tr>'; }
+      html += '</tbody></table><p></p>';
+      exec('insertHTML', html);
+    });
+    addBtn('Bild', 'Bild einfügen', async () => {
+      const paths = await window.api.openDialog();
+      if (!paths || !paths.length) return;
+      const d = await window.api.readFile(paths[0]);
+      if (d && d.kind === 'image') exec('insertImage', d.dataUrl);
+      else setStatus('Nur Bilddateien können eingefügt werden.');
+    });
 
     pane.appendChild(bar);
     pane.appendChild(ed);
 
     tab.getPayload = () => ({ kind: 'docx', html: ed.innerHTML });
+    tab.exportHtml = () => ed.innerHTML;
     if (data.messages && data.messages.length) {
       setStatus('Word-Dokument geöffnet (einige Stile wurden vereinfacht).');
     }
@@ -485,6 +526,97 @@
     return s;
   }
 
+  // ---- Mini-Formel-Engine (=A1+B2, =SUMME(A1:A3), MITTELWERT/MIN/MAX/ANZAHL) ----
+  function colIndexFromLetters(letters) {
+    let n = 0;
+    for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+    return n - 1;
+  }
+  function numOf(v) {
+    if (v == null || v === '') return 0;
+    const n = parseFloat(String(v).replace(',', '.'));
+    return isNaN(n) ? 0 : n;
+  }
+  function cellNum(ref, data, depth) {
+    const m = /^([A-Z]+)(\d+)$/.exec(ref);
+    if (!m) return 0;
+    const c = colIndexFromLetters(m[1]), r = parseInt(m[2]) - 1;
+    const v = data[r] && data[r][c];
+    if (typeof v === 'string' && v[0] === '=') return Number(evalFormula(v, data, (depth || 0) + 1)) || 0;
+    return numOf(v);
+  }
+  function rangeNums(a, b, data) {
+    const ma = /^([A-Z]+)(\d+)$/.exec(a), mb = /^([A-Z]+)(\d+)$/.exec(b);
+    if (!ma || !mb) return [];
+    const c0 = colIndexFromLetters(ma[1]), r0 = parseInt(ma[2]) - 1;
+    const c1 = colIndexFromLetters(mb[1]), r1 = parseInt(mb[2]) - 1;
+    const out = [];
+    for (let r = Math.min(r0, r1); r <= Math.max(r0, r1); r++)
+      for (let c = Math.min(c0, c1); c <= Math.max(c0, c1); c++) {
+        const raw = data[r] && data[r][c];
+        if (raw === '' || raw == null) continue;
+        out.push(cellNum(colLetter(c) + (r + 1), data, 0));
+      }
+    return out;
+  }
+  // Sicherer Arithmetik-Parser (+ - * / Klammern) - kein eval/Function (CSP-konform)
+  function safeArith(input) {
+    const s = String(input).replace(/\s+/g, '');
+    let i = 0;
+    function expr() {
+      let v = term();
+      while (s[i] === '+' || s[i] === '-') { const op = s[i++]; const t = term(); v = op === '+' ? v + t : v - t; }
+      return v;
+    }
+    function term() {
+      let v = factor();
+      while (s[i] === '*' || s[i] === '/') { const op = s[i++]; const f = factor(); v = op === '*' ? v * f : v / f; }
+      return v;
+    }
+    function factor() {
+      if (s[i] === '(') { i++; const v = expr(); if (s[i] === ')') i++; return v; }
+      if (s[i] === '-') { i++; return -factor(); }
+      if (s[i] === '+') { i++; return factor(); }
+      let num = '';
+      while (i < s.length && /[0-9.]/.test(s[i])) num += s[i++];
+      if (num === '') throw new Error('Zahl erwartet');
+      return parseFloat(num);
+    }
+    const r = expr();
+    if (i < s.length) throw new Error('Unerwartetes Zeichen');
+    return r;
+  }
+
+  function evalFormula(formula, data, depth) {
+    if (depth > 25) return '#ZYKLUS';
+    try {
+      let expr = String(formula).slice(1).trim();
+      expr = expr.replace(/(SUMME|SUM|MITTELWERT|AVERAGE|AVG|MIN|MAX|ANZAHL|COUNT)\s*\(([^)]*)\)/gi, (mm, fn, args) => {
+        let vals = [];
+        args.replace(/;/g, ',').split(',').forEach((a) => {
+          a = a.trim(); if (!a) return;
+          if (a.includes(':')) { const p = a.split(':'); vals = vals.concat(rangeNums(p[0].trim(), p[1].trim(), data)); }
+          else if (/^[A-Z]+\d+$/i.test(a)) vals.push(cellNum(a.toUpperCase(), data, depth));
+          else { const n = parseFloat(a.replace(',', '.')); if (!isNaN(n)) vals.push(n); }
+        });
+        const F = fn.toUpperCase();
+        if (F === 'SUM' || F === 'SUMME') return vals.reduce((s, v) => s + v, 0);
+        if (F === 'AVERAGE' || F === 'AVG' || F === 'MITTELWERT') return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0;
+        if (F === 'MIN') return vals.length ? Math.min(...vals) : 0;
+        if (F === 'MAX') return vals.length ? Math.max(...vals) : 0;
+        return vals.length;
+      });
+      expr = expr.replace(/[A-Z]+\d+/gi, (ref) => cellNum(ref.toUpperCase(), data, depth));
+      if (!/^[-+*/().,\d\s]*$/.test(expr)) return '#FEHLER';
+      const res = safeArith(expr.trim() || '0');
+      return (typeof res === 'number' && isFinite(res)) ? Math.round(res * 1e6) / 1e6 : '#FEHLER';
+    } catch (e) { return '#FEHLER'; }
+  }
+  function cellDisplay(v, data) {
+    if (typeof v === 'string' && v[0] === '=') return String(evalFormula(v, data, 0));
+    return v != null ? v : '';
+  }
+
   function buildXlsx(tab, pane, data, opts) {
     opts = opts || {};
     tab.isCsv = !!opts.csv;
@@ -499,6 +631,11 @@
     const addCol = mkBtn('+ Spalte', () => { sheet().data.forEach((r) => r.push('')); renderGrid(); markDirty(tab); });
     toolbar.appendChild(addRow);
     toolbar.appendChild(addCol);
+    toolbar.appendChild(mkBtn('Diagramm', () => showChart()));
+    const formulaHint = document.createElement('span');
+    formulaHint.className = 'xlsx-hint';
+    formulaHint.textContent = 'Formeln mit = (z. B. =SUMME(A2:A9))';
+    toolbar.appendChild(formulaHint);
 
     const sheetBar = document.createElement('div');
     sheetBar.className = 'sheet-bar';
@@ -540,6 +677,9 @@
       for (let c = 0; c < cols; c++) {
         const th = document.createElement('th');
         th.textContent = colLetter(c);
+        th.style.cursor = 'pointer';
+        th.title = 'Klicken: nach dieser Spalte sortieren';
+        th.addEventListener('click', () => sortByColumn(c));
         htr.appendChild(th);
       }
       thead.appendChild(htr);
@@ -554,9 +694,11 @@
         tr.appendChild(rh);
         for (let c = 0; c < cols; c++) {
           const td = document.createElement('td');
-          td.className = 'cell';
+          const raw = row[c];
+          const isFormula = typeof raw === 'string' && raw[0] === '=';
+          td.className = 'cell' + (isFormula ? ' formula' : '');
           td.contentEditable = 'true';
-          td.textContent = row[c] != null ? row[c] : '';
+          td.textContent = cellDisplay(raw, s.data);
           td.dataset.r = r;
           td.dataset.c = c;
           tr.appendChild(td);
@@ -565,6 +707,14 @@
       });
       table.appendChild(tbody);
 
+      // Beim Fokus die Roh-Eingabe (z.B. Formel) zeigen
+      table.addEventListener('focusin', (e) => {
+        const td = e.target;
+        if (td.classList && td.classList.contains('cell')) {
+          const raw = s.data[+td.dataset.r][+td.dataset.c];
+          td.textContent = raw != null ? raw : '';
+        }
+      });
       table.addEventListener('input', (e) => {
         const td = e.target;
         if (td.classList && td.classList.contains('cell')) {
@@ -573,9 +723,60 @@
           scheduleAutosave(tab);
         }
       });
+      // Beim Verlassen Formeln neu berechnen
+      table.addEventListener('focusout', () => {
+        if (s.data.some((rw) => rw.some((v) => typeof v === 'string' && v[0] === '='))) renderGrid();
+      });
 
       gridWrap.innerHTML = '';
       gridWrap.appendChild(table);
+    }
+
+    let sortDir = {};
+    function sortByColumn(c) {
+      const s = sheet();
+      sortDir[c] = sortDir[c] === 1 ? -1 : 1;
+      const dir = sortDir[c];
+      const header = s.data[0] || [];
+      const body = s.data.slice(1);
+      body.sort((ra, rb) => {
+        const a = ra[c], b = rb[c];
+        const na = parseFloat(String(a).replace(',', '.')), nb = parseFloat(String(b).replace(',', '.'));
+        let cmp;
+        if (!isNaN(na) && !isNaN(nb)) cmp = na - nb;
+        else cmp = String(a == null ? '' : a).localeCompare(String(b == null ? '' : b), 'de');
+        return cmp * dir;
+      });
+      s.data = [header].concat(body);
+      markDirty(tab);
+      renderGrid();
+      setStatus('Sortiert nach Spalte ' + colLetter(c) + (dir > 0 ? ' ↑' : ' ↓'));
+    }
+
+    function showChart() {
+      const s = sheet();
+      const cols = maxCols();
+      let valCol = -1;
+      for (let c = 1; c < cols; c++) {
+        if (s.data.slice(1).some((r) => r[c] !== '' && r[c] != null && !isNaN(parseFloat(String(r[c]).replace(',', '.'))))) { valCol = c; break; }
+      }
+      if (valCol < 0) { setStatus('Keine numerische Spalte für ein Diagramm gefunden'); return; }
+      const rows = s.data.slice(1).filter((r) => (r[0] != null && r[0] !== '') || (r[valCol] != null && r[valCol] !== ''));
+      const labels = rows.map((r) => String(r[0] == null ? '' : r[0]));
+      const vals = rows.map((r) => parseFloat(String(r[valCol]).replace(',', '.')) || 0);
+      if (!vals.length) { setStatus('Keine Daten für ein Diagramm'); return; }
+      const max = Math.max(1, ...vals);
+      const W = 480, H = 280, pad = 34, bw = (W - pad * 2) / vals.length;
+      let bars = '';
+      vals.forEach((v, i) => {
+        const h = (v / max) * (H - pad * 2);
+        const x = pad + i * bw + 4, y = H - pad - h;
+        bars += `<rect x="${x}" y="${y}" width="${Math.max(2, bw - 8)}" height="${h}" rx="2" fill="var(--accent)"></rect>`;
+        bars += `<text x="${x + (bw - 8) / 2}" y="${H - pad + 13}" font-size="10" text-anchor="middle" fill="var(--muted)">${escapeHtml(labels[i].slice(0, 9))}</text>`;
+        bars += `<text x="${x + (bw - 8) / 2}" y="${y - 4}" font-size="10" text-anchor="middle" fill="var(--text)">${v}</text>`;
+      });
+      const title = (s.data[0] && s.data[0][valCol]) || ('Spalte ' + colLetter(valCol));
+      showOverlay('Diagramm: ' + title, `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:60vh">${bars}<line x1="${pad}" y1="${H - pad}" x2="${W - pad + 10}" y2="${H - pad}" stroke="var(--line-2)"/></svg>`);
     }
 
     function mkBtn(label, fn) {
@@ -592,6 +793,7 @@
     tab.getPayload = () => (tab.isCsv
       ? { kind: 'csv', delimiter: tab.delimiter, sheets: [{ name: tab.sheets[0].name, data: tab.sheets[0].data }] }
       : { kind: 'xlsx', sheets: tab.sheets.map((s) => ({ name: s.name, data: s.data })) });
+    tab.xlsxActions = { sort: sortByColumn, chart: showChart, recompute: renderGrid };
   }
 
   // ---------------------------------------------------------------------------
@@ -1119,6 +1321,31 @@
   function toggleCheatsheet() { els.cheatsheet.hidden = !els.cheatsheet.hidden; }
   function togglePreview() { const t = current(); if (t && t.togglePreview) t.togglePreview(); }
 
+  // Generisches Overlay (z.B. Diagramm) - schliesst per Klick auf Rand oder Button
+  function showOverlay(title, innerHtml) {
+    const ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.innerHTML = '<div class="overlay-card"><h2>' + escapeHtml(title) + '</h2><div class="ov-body">' + innerHtml + '</div><button class="btn ov-close">Schließen</button></div>';
+    ov.addEventListener('click', (e) => { if (e.target === ov || e.target.classList.contains('ov-close')) ov.remove(); });
+    document.body.appendChild(ov);
+  }
+
+  async function exportAs(format) {
+    const tab = current();
+    if (!tab || !tab.exportHtml) { setStatus('Export für diesen Tab nicht möglich'); return; }
+    const html = tab.exportHtml();
+    const base = (tab.name || 'export').replace(/\.[^.]+$/, '');
+    const ext = ({ pdf: 'pdf', html: 'html', docx: 'docx' })[format] || 'pdf';
+    const filePath = await window.api.saveDialog({
+      defaultPath: base + '.' + ext,
+      filters: [{ name: format.toUpperCase(), extensions: [ext] }]
+    });
+    if (!filePath) return;
+    setStatus('Exportiere als ' + format.toUpperCase() + ' ...');
+    const res = await window.api.exportAs({ format, html, filePath });
+    setStatus(res && res.ok ? 'Exportiert: ' + basename(filePath) : 'Export fehlgeschlagen: ' + (res && res.error));
+  }
+
   async function formatActive() {
     const tab = current();
     if (!tab || !tab.cm || tab.readOnly) return;
@@ -1154,6 +1381,7 @@
     if (action.startsWith('theme:')) { setTheme(action.slice(6)); return; }
     if (action.startsWith('accent:')) { setAccent(action.slice(7)); return; }
     if (action.startsWith('autosave:')) { setAutosave(action.slice(9) === 'on'); return; }
+    if (action.startsWith('export:')) { exportAs(action.slice(7)); return; }
     const map = {
       open: openDialog, new: newDoc, save: saveActive, saveAs: saveAsActive,
       close: () => state.activeId && closeTab(state.activeId),
@@ -1206,6 +1434,7 @@
     setCell: (r, c, v) => { const t = current(); if (t && t.sheets) t.sheets[t.activeSheet].data[r][c] = v; },
     setTheme, setAccent, cheatsheet: toggleCheatsheet, zen: toggleZen, tabCount: () => state.tabs.length,
     format: formatActive, preview2: togglePreview, kind: () => { const t = current(); return t ? t.kind : null; },
-    pdf: () => { const t = current(); return t ? t.pdfActions : null; }
+    pdf: () => { const t = current(); return t ? t.pdfActions : null; },
+    xlsx: () => { const t = current(); return t ? t.xlsxActions : null; }, exportAs
   };
 })();

@@ -308,6 +308,35 @@ ipcMain.handle('code:format', async (_e, { text, parser }) => {
   }
 });
 
+// Export-Bruecken: HTML-Inhalt einer Notiz/eines Dokuments als PDF/HTML/DOCX speichern
+ipcMain.handle('export:as', async (_e, { format, html, filePath }) => {
+  try {
+    const css = 'body{font-family:Segoe UI,Arial,sans-serif;max-width:820px;margin:40px auto;padding:0 24px;line-height:1.6;color:#111}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #999;padding:6px 10px}';
+    if (format === 'html') {
+      fs.writeFileSync(filePath, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${css}</style></head><body>${html}</body></html>`, 'utf8');
+      return { ok: true };
+    }
+    if (format === 'docx') {
+      const HTMLtoDOCX = require('html-to-docx');
+      const buf = await HTMLtoDOCX(`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`, null, {});
+      fs.writeFileSync(filePath, Buffer.isBuffer(buf) ? buf : Buffer.from(buf));
+      return { ok: true };
+    }
+    if (format === 'pdf') {
+      const win = new BrowserWindow({ show: false });
+      const full = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${css}</style></head><body>${html}</body></html>`;
+      await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(full));
+      const pdf = await win.webContents.printToPDF({ printBackground: true });
+      fs.writeFileSync(filePath, pdf);
+      win.destroy();
+      return { ok: true };
+    }
+    return { ok: false, error: 'Unbekanntes Format' };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
 // Einzelnen Archiv-Eintrag in eine temporaere Datei entpacken und Pfad zurueckgeben
 ipcMain.handle('zip:extract', async (_e, { zipPath, entryName }) => {
   try {
@@ -350,6 +379,14 @@ function buildMenu() {
         { label: 'Speichern unter...', accelerator: 'CmdOrCtrl+Shift+S', click: send('saveAs') },
         { type: 'separator' },
         { label: 'Drucken...', accelerator: 'CmdOrCtrl+P', click: send('print') },
+        {
+          label: 'Exportieren als',
+          submenu: [
+            { label: 'PDF', click: send('export:pdf') },
+            { label: 'HTML', click: send('export:html') },
+            { label: 'Word (DOCX)', click: send('export:docx') }
+          ]
+        },
         { type: 'separator' },
         { label: 'Tab schliessen', accelerator: 'CmdOrCtrl+W', click: send('close') },
         { label: 'Geschlossenen Tab öffnen', accelerator: 'CmdOrCtrl+Shift+T', click: send('reopen') },

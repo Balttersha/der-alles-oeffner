@@ -36,10 +36,12 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [ ] Freihand-Zeichnen + Text-Notizen (offen, größer)
 - [ ] Formulare ausfüllen (offen, größer)
 
-## Welle 4 — Office tiefer
-- [ ] Word: Schriftgröße/-farbe, Ausrichtung, Tabelle/Bild einfügen, Rechtschreibung
-- [ ] Excel: Formeln, Zellformat, Sortieren/Filtern, Diagramm
-- [ ] Export-Brücken: MD→PDF/DOCX/HTML, DOCX→PDF
+## Welle 4 — Office tiefer  ✅ KERN FERTIG
+- [x] Word: Schriftgröße, Textfarbe, Ausrichtung, Tabelle/Bild einfügen, Rechtschreibung (de)
+- [x] Excel: Formeln (=SUMME/MITTELWERT/MIN/MAX/ANZAHL + Arithmetik, sicher ohne eval)
+- [x] Excel: Sortieren (Spaltenkopf klicken) + Balkendiagramm
+- [x] Export-Brücken: Text/MD/Word → PDF + HTML + DOCX
+- [ ] Excel Zellformat (Farbe/Fett pro Zelle) + Filtern (offen)
 
 ## Welle 5 — Windows-Integration
 - [ ] Eigenes App-Icon

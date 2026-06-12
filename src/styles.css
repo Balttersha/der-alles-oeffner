@@ -242,6 +242,9 @@ html, body {
   font-size: 13px;
 }
 .rt-btn:hover { background: var(--line); }
+.rt-sep { width: 1px; align-self: stretch; background: var(--line-2); margin: 2px 4px; }
+.rt-select { background: var(--bg-3); border: 1px solid var(--line-2); color: var(--text); border-radius: 6px; padding: 4px 6px; font-size: 12.5px; }
+.rt-color { width: 32px; height: 30px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg-3); cursor: pointer; }
 .rt-editor {
   flex: 1;
   min-height: 0;
@@ -528,3 +531,11 @@ body.light .media-pane { background: #e7eaf0; }
   position: absolute; background: rgba(255,230,0,0.35);
   border: 1px solid rgba(200,170,0,0.8); pointer-events: none;
 }
+
+/* ======================================================================
+   Welle 4 — Excel-Formeln / Diagramm-Overlay
+   ====================================================================== */
+.xlsx-hint { color: var(--faint); font-size: 11.5px; margin-left: 8px; align-self: center; }
+table.grid td.cell.formula { color: var(--accent); }
+.ov-body { margin-bottom: 18px; }
+.ov-body svg { display: block; }
