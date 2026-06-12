@@ -687,4 +687,7 @@
   renderRecent();
   updateToolbar();
   setStatus('Bereit');
+
+  // Debug-Hook nur fuer die interne Verifikation (Screenshots).
+  window.__test = { open: openPath, preview: togglePreview, newDoc };
 })();

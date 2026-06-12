@@ -204,6 +204,7 @@ html, body {
   font-size: 13.5px;
   line-height: 1.55;
 }
+.pane.split { flex-direction: row; }
 .pane.split .cm-host { flex: 1 1 50%; border-right: 1px solid var(--line); }
 .md-preview {
   display: none;

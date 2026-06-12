@@ -253,6 +253,31 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
   mainWindow.on('closed', () => { mainWindow = null; });
+
+  // Versteckter Screenshot-Modus fuer die interne Verifikation.
+  // Nur aktiv, wenn AO_CAPTURE gesetzt ist - im Normalbetrieb passiert hier nichts.
+  if (process.env.AO_CAPTURE) {
+    mainWindow.webContents.on('did-finish-load', async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        await wait(700);
+        if (process.env.AO_OPEN) {
+          await mainWindow.webContents.executeJavaScript(`window.__test && window.__test.open(${JSON.stringify(process.env.AO_OPEN)})`);
+          await wait(1300);
+          if (process.env.AO_PREVIEW) {
+            await mainWindow.webContents.executeJavaScript('window.__test && window.__test.preview()');
+            await wait(700);
+          }
+        }
+        const img = await mainWindow.webContents.capturePage();
+        fs.writeFileSync(process.env.AO_CAPTURE, img.toPNG());
+      } catch (e) {
+        console.error('Capture-Fehler:', e.message);
+      } finally {
+        app.quit();
+      }
+    });
+  }
 }
 
 app.whenReady().then(() => {
