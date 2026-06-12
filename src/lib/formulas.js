@@ -122,5 +122,29 @@
     return lines;
   }
 
-  return { colLetter, colIndexFromLetters, numOf, cellNum, rangeNums, safeArith, evalFormula, cellDisplay, hexDumpLines };
+  // Tabelle nach einer Spalte filtern. Kopfzeile (Zeile 0) bleibt immer.
+  // Query: Teilstring (Gross/Klein egal) ODER numerischer Vergleich (>=, <=, >, <, = Zahl).
+  function cellText(row, colIndex) {
+    return String(row[colIndex] == null ? '' : row[colIndex]);
+  }
+  function filterSheet(data, colIndex, query) {
+    const raw = String(query).trim();
+    const m = /^(>=|<=|>|<|=)\s*(-?\d+(?:[.,]\d+)?)$/.exec(raw);
+    if (m) {
+      const target = parseFloat(m[2].replace(',', '.'));
+      const cmp = {
+        '>': (a) => a > target, '<': (a) => a < target,
+        '>=': (a) => a >= target, '<=': (a) => a <= target, '=': (a) => a === target
+      }[m[1]];
+      return data.filter((row, i) => {
+        if (i === 0) return true;
+        const v = parseFloat(cellText(row, colIndex).replace(',', '.'));
+        return !isNaN(v) && cmp(v);
+      });
+    }
+    const q = raw.toLowerCase();
+    return data.filter((row, i) => i === 0 || cellText(row, colIndex).toLowerCase().includes(q));
+  }
+
+  return { colLetter, colIndexFromLetters, numOf, cellNum, rangeNums, safeArith, evalFormula, cellDisplay, hexDumpLines, filterSheet };
 });

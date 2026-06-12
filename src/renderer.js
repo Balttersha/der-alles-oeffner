@@ -521,7 +521,7 @@
 
   // Tabellen-Logik (Formel-Engine + Hex-Dump) aus dem geteilten, getesteten Modul.
   // src/lib/formulas.js wird in index.html VOR renderer.js geladen (window.AOLib).
-  const { colLetter, colIndexFromLetters, evalFormula, cellDisplay, hexDumpLines } = window.AOLib;
+  const { colLetter, colIndexFromLetters, evalFormula, cellDisplay, hexDumpLines, filterSheet } = window.AOLib;
 
   function buildXlsx(tab, pane, data, opts) {
     opts = opts || {};
@@ -538,9 +538,24 @@
     toolbar.appendChild(addRow);
     toolbar.appendChild(addCol);
     toolbar.appendChild(mkBtn('Diagramm', () => showChart()));
+
+    // Spaltenfilter (Logik test-driven in src/lib/formulas.js: filterSheet)
+    tab.filterCol = 0;
+    tab.filterQuery = '';
+    const filterCol = document.createElement('select');
+    filterCol.className = 'rt-select';
+    filterCol.title = 'Spalte zum Filtern';
+    const filterInput = document.createElement('input');
+    filterInput.className = 'pdf-search';
+    filterInput.placeholder = 'Filter: Text oder >100, <=50 ...';
+    filterCol.addEventListener('change', () => { tab.filterCol = +filterCol.value || 0; renderGrid(); });
+    filterInput.addEventListener('input', () => { tab.filterQuery = filterInput.value; renderGrid(); });
+    toolbar.appendChild(filterCol);
+    toolbar.appendChild(filterInput);
+
     const formulaHint = document.createElement('span');
     formulaHint.className = 'xlsx-hint';
-    formulaHint.textContent = 'Formeln mit = (z. B. =SUMME(A2:A9))';
+    formulaHint.textContent = 'Formeln mit = · Filter pro Spalte';
     toolbar.appendChild(formulaHint);
 
     const sheetBar = document.createElement('div');
@@ -572,6 +587,20 @@
       // Zeilen auf gleiche Spaltenzahl auffuellen
       s.data.forEach((r) => { while (r.length < cols) r.push(''); });
 
+      // Filter-Spalten-Dropdown an aktuelle Spalten anpassen
+      const prevCol = tab.filterCol;
+      filterCol.innerHTML = '';
+      for (let c = 0; c < cols; c++) {
+        const o = document.createElement('option');
+        const head = s.data[0] && s.data[0][c];
+        o.value = String(c);
+        o.textContent = colLetter(c) + (head ? ' (' + String(head).slice(0, 12) + ')' : '');
+        filterCol.appendChild(o);
+      }
+      filterCol.value = String(Math.min(prevCol, cols - 1));
+      tab.filterCol = +filterCol.value || 0;
+      const filtering = !!(tab.filterQuery && tab.filterQuery.trim());
+
       const table = document.createElement('table');
       table.className = 'grid';
 
@@ -593,6 +622,8 @@
 
       const tbody = document.createElement('tbody');
       s.data.forEach((row, r) => {
+        // Filter: nicht passende Datenzeilen ausblenden (Kopfzeile bleibt)
+        if (filtering && r !== 0 && filterSheet([s.data[0], row], tab.filterCol, tab.filterQuery).length < 2) return;
         const tr = document.createElement('tr');
         const rh = document.createElement('td');
         rh.className = 'rowhead';
@@ -699,7 +730,14 @@
     tab.getPayload = () => (tab.isCsv
       ? { kind: 'csv', delimiter: tab.delimiter, sheets: [{ name: tab.sheets[0].name, data: tab.sheets[0].data }] }
       : { kind: 'xlsx', sheets: tab.sheets.map((s) => ({ name: s.name, data: s.data })) });
-    tab.xlsxActions = { sort: sortByColumn, chart: showChart, recompute: renderGrid };
+    tab.xlsxActions = {
+      sort: sortByColumn, chart: showChart, recompute: renderGrid,
+      setFilter: (col, q) => {
+        tab.filterCol = col; tab.filterQuery = q;
+        filterInput.value = q; filterCol.value = String(col);
+        renderGrid();
+      }
+    };
   }
 
   // ---------------------------------------------------------------------------
