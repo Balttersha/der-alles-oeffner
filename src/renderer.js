@@ -16,7 +16,11 @@
     tabs: [],          // { id, path, name, kind, dirty, el, getPayload, readOnly, ... }
     activeId: null,
     seq: 1,
-    dark: localStorage.getItem('dark') !== '0'
+    theme: localStorage.getItem('theme') || 'dunkel',
+    accent: localStorage.getItem('accent') || 'blau',
+    autosave: localStorage.getItem('autosave') === '1',
+    closed: [],            // Stapel zuletzt geschlossener Dateipfade
+    autosaveTimers: {}
   };
 
   const els = {
@@ -25,11 +29,16 @@
     welcome: $('#welcome'),
     statusText: $('#status-text'),
     statusKind: $('#status-kind'),
+    statusStats: $('#status-stats'),
+    statusAutosave: $('#status-autosave'),
     recent: $('#recent-list'),
     btnSave: $('#btn-save'),
     btnSaveAs: $('#btn-saveas'),
-    btnPreview: $('#btn-preview')
+    btnPreview: $('#btn-preview'),
+    cheatsheet: $('#cheatsheet')
   };
+
+  function isDarkTheme() { return state.theme !== 'hell'; }
 
   // ---------------------------------------------------------------------------
   // Hilfsfunktionen
@@ -76,10 +85,11 @@
 
   function renderTabs() {
     els.tabbar.innerHTML = '';
-    state.tabs.forEach((t) => {
+    state.tabs.forEach((t, index) => {
       const tab = document.createElement('div');
-      tab.className = 'tab' + (t.id === state.activeId ? ' active' : '');
+      tab.className = 'tab' + (t.id === state.activeId ? ' active' : '') + (t.pinned ? ' pinned' : '');
       tab.title = t.path || t.name;
+      tab.draggable = true;
 
       if (t.dirty) {
         const dot = document.createElement('span');
@@ -91,17 +101,52 @@
       name.textContent = t.name;
       tab.appendChild(name);
 
+      const pin = document.createElement('button');
+      pin.className = 'tab-pin';
+      pin.textContent = t.pinned ? '📌' : '○';
+      pin.title = t.pinned ? 'Lösen' : 'Anheften';
+      pin.addEventListener('click', (e) => { e.stopPropagation(); t.pinned = !t.pinned; renderTabs(); });
+      tab.appendChild(pin);
+
       const close = document.createElement('button');
       close.className = 'tab-close';
       close.textContent = '×';
-      close.title = 'Schliessen';
+      close.title = 'Schließen';
       close.addEventListener('click', (e) => { e.stopPropagation(); closeTab(t.id); });
       tab.appendChild(close);
 
       tab.addEventListener('click', () => activate(t.id));
+      tab.addEventListener('dblclick', () => { t.pinned = !t.pinned; renderTabs(); });
+
+      // Drag-zum-Sortieren
+      tab.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/x-tab', t.id);
+        e.dataTransfer.effectAllowed = 'move';
+        tab.classList.add('dragging');
+      });
+      tab.addEventListener('dragend', () => tab.classList.remove('dragging'));
+      tab.addEventListener('dragover', (e) => {
+        if (e.dataTransfer.types.includes('text/x-tab')) { e.preventDefault(); tab.classList.add('drag-over'); }
+      });
+      tab.addEventListener('dragleave', () => tab.classList.remove('drag-over'));
+      tab.addEventListener('drop', (e) => {
+        const id = e.dataTransfer.getData('text/x-tab');
+        tab.classList.remove('drag-over');
+        if (id && id !== t.id) { e.preventDefault(); e.stopPropagation(); reorderTab(id, index); }
+      });
+
       els.tabbar.appendChild(tab);
     });
     els.welcome.style.display = state.tabs.length ? 'none' : 'flex';
+  }
+
+  function reorderTab(dragId, targetIndex) {
+    const from = state.tabs.findIndex((t) => t.id === dragId);
+    if (from < 0) return;
+    const [moved] = state.tabs.splice(from, 1);
+    state.tabs.splice(targetIndex, 0, moved);
+    renderTabs();
+    saveSession();
   }
 
   function activate(id) {
@@ -114,13 +159,15 @@
       if (tab.onActivate) setTimeout(tab.onActivate, 10);
     }
     updateToolbar();
+    saveSession();
   }
 
   function closeTab(id) {
     const idx = state.tabs.findIndex((t) => t.id === id);
     if (idx < 0) return;
     const tab = state.tabs[idx];
-    if (tab.dirty && !confirm(`"${tab.name}" hat ungespeicherte Aenderungen. Trotzdem schliessen?`)) return;
+    if (tab.dirty && !confirm(`"${tab.name}" hat ungespeicherte Änderungen. Trotzdem schließen?`)) return;
+    if (tab.path) { state.closed.push(tab.path); if (state.closed.length > 20) state.closed.shift(); }
     tab.el.remove();
     state.tabs.splice(idx, 1);
     if (state.activeId === id) {
@@ -130,7 +177,17 @@
     }
     renderTabs();
     updateToolbar();
-    if (!state.tabs.length) { setStatus('Bereit'); els.statusKind.textContent = ''; }
+    saveSession();
+    if (!state.tabs.length) {
+      setStatus('Bereit');
+      els.statusKind.textContent = '';
+      els.statusStats.textContent = '';
+    }
+  }
+
+  function reopenClosed() {
+    const p = state.closed.pop();
+    if (p) openPath(p);
   }
 
   function markDirty(tab, dirty = true) {
@@ -145,7 +202,19 @@
     els.btnSave.disabled = !tab || ro;
     els.btnSaveAs.disabled = !tab || ro;
     els.btnPreview.hidden = !(tab && tab.isMarkdown);
-    els.statusKind.textContent = tab ? (KIND_LABEL[tab.kind] || '') + (ro ? '  ·  schreibgeschuetzt' : '') : '';
+    els.statusKind.textContent = tab ? (KIND_LABEL[tab.kind] || '') + (ro ? '  ·  schreibgeschützt' : '') : '';
+    updateStats();
+  }
+
+  function updateStats() {
+    const tab = current();
+    if (tab && tab.cm) {
+      const v = tab.cm.getValue();
+      const words = (v.match(/\S+/g) || []).length;
+      els.statusStats.textContent = `${tab.cm.lineCount()} Zeilen · ${words} Wörter · ${v.length} Zeichen`;
+    } else {
+      els.statusStats.textContent = '';
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -158,7 +227,7 @@
     for (const p of paths) await openPath(p);
   }
 
-  async function openPath(filePath) {
+  async function openPath(filePath, silent) {
     const existing = state.tabs.find((t) => t.path === filePath);
     if (existing) { activate(existing.id); return; }
 
@@ -167,12 +236,12 @@
     try {
       data = await window.api.readFile(filePath);
     } catch (e) {
-      alert('Fehler beim Öffnen: ' + e.message);
-      setStatus('Fehler beim Öffnen');
+      if (!silent) alert('Fehler beim Öffnen: ' + e.message);
+      setStatus('Bereit');
       return;
     }
     if (!data || data.error) {
-      alert(data && data.error ? data.error : 'Datei konnte nicht gelesen werden.');
+      if (!silent) alert(data && data.error ? data.error : 'Datei konnte nicht gelesen werden.');
       setStatus('Bereit');
       return;
     }
@@ -239,7 +308,7 @@
     const cm = CodeMirror(host, {
       value: data.text || '',
       mode: mode,
-      theme: state.dark ? 'material-darker' : 'default',
+      theme: isDarkTheme() ? 'material-darker' : 'default',
       lineNumbers: true,
       lineWrapping: isMd || mode === null,
       autoCloseBrackets: true,
@@ -252,6 +321,8 @@
     cm.on('change', () => {
       markDirty(tab);
       if (tab.previewOn) renderPreview();
+      if (current() === tab) updateStats();
+      scheduleAutosave(tab);
     });
 
     function renderPreview() {
@@ -317,7 +388,7 @@
     ed.contentEditable = 'true';
     ed.spellcheck = false;
     ed.innerHTML = data.html || '<p></p>';
-    ed.addEventListener('input', () => markDirty(tab));
+    ed.addEventListener('input', () => { markDirty(tab); scheduleAutosave(tab); });
 
     pane.appendChild(bar);
     pane.appendChild(ed);
@@ -421,6 +492,7 @@
         if (td.classList && td.classList.contains('cell')) {
           s.data[+td.dataset.r][+td.dataset.c] = td.textContent;
           markDirty(tab);
+          scheduleAutosave(tab);
         }
       });
 
@@ -622,25 +694,54 @@
   // Theme
   // ---------------------------------------------------------------------------
 
-  function applyTheme() {
-    document.body.classList.toggle('light', !state.dark);
-    state.tabs.forEach((t) => { if (t.cm) t.cm.setOption('theme', state.dark ? 'material-darker' : 'default'); });
+  // ---- Design / Theme ----
+  function applyDesign() {
+    document.body.dataset.theme = state.theme;
+    document.body.dataset.accent = state.accent;
+    document.body.classList.toggle('light', state.theme === 'hell');
+    const cmTheme = isDarkTheme() ? 'material-darker' : 'default';
+    state.tabs.forEach((t) => { if (t.cm) t.cm.setOption('theme', cmTheme); });
   }
-  function toggleTheme() {
-    state.dark = !state.dark;
-    localStorage.setItem('dark', state.dark ? '1' : '0');
-    applyTheme();
+  function setTheme(name) { state.theme = name; localStorage.setItem('theme', name); applyDesign(); setStatus('Design: ' + name); }
+  function setAccent(name) { state.accent = name; localStorage.setItem('accent', name); applyDesign(); }
+  function toggleTheme() { setTheme(isDarkTheme() ? 'hell' : 'dunkel'); }
+
+  // ---- Auto-Speichern ----
+  function scheduleAutosave(tab) {
+    if (!state.autosave || !tab || !tab.path || tab.readOnly) return;
+    clearTimeout(state.autosaveTimers[tab.id]);
+    state.autosaveTimers[tab.id] = setTimeout(() => { if (tab.dirty) writeTab(tab, tab.path); }, 1200);
+  }
+  function setAutosave(on) {
+    state.autosave = on;
+    localStorage.setItem('autosave', on ? '1' : '0');
+    els.statusAutosave.hidden = !on;
+    if (on) scheduleAutosave(current());
   }
 
-  function doFind() {
-    const tab = current();
-    if (tab && tab.cm) { tab.cm.focus(); tab.cm.execCommand('find'); }
+  // ---- Sitzung wiederherstellen ----
+  function saveSession() {
+    const open = state.tabs.filter((t) => t.path).map((t) => ({ path: t.path, pinned: !!t.pinned }));
+    localStorage.setItem('session', JSON.stringify(open));
+  }
+  async function restoreSession() {
+    let sess;
+    try { sess = JSON.parse(localStorage.getItem('session') || '[]'); } catch (e) { sess = []; }
+    for (const item of sess) {
+      await openPath(item.path, true);
+      const t = state.tabs.find((x) => x.path === item.path);
+      if (t && item.pinned) t.pinned = true;
+    }
+    renderTabs();
   }
 
-  function togglePreview() {
-    const tab = current();
-    if (tab && tab.togglePreview) tab.togglePreview();
-  }
+  // ---- Aktionen ----
+  function doFind() { const t = current(); if (t && t.cm) { t.cm.focus(); t.cm.execCommand('find'); } }
+  function doReplace() { const t = current(); if (t && t.cm) { t.cm.focus(); t.cm.execCommand('replace'); } }
+  function doPrint() { window.print(); }
+  function toggleZen() { document.body.classList.toggle('zen'); const t = current(); if (t && t.cm) setTimeout(() => t.cm.refresh(), 50); }
+  function toggleCheatsheet() { els.cheatsheet.hidden = !els.cheatsheet.hidden; }
+  function togglePreview() { const t = current(); if (t && t.togglePreview) t.togglePreview(); }
 
   // ---------------------------------------------------------------------------
   // Verdrahtung
@@ -657,12 +758,22 @@
 
   // Menue-Aktionen aus dem Hauptprozess
   window.api.onMenu((action) => {
+    if (action.startsWith('theme:')) { setTheme(action.slice(6)); return; }
+    if (action.startsWith('accent:')) { setAccent(action.slice(7)); return; }
+    if (action.startsWith('autosave:')) { setAutosave(action.slice(9) === 'on'); return; }
     const map = {
       open: openDialog, new: newDoc, save: saveActive, saveAs: saveAsActive,
-      close: () => state.activeId && closeTab(state.activeId), find: doFind, toggleTheme
+      close: () => state.activeId && closeTab(state.activeId),
+      reopen: reopenClosed, find: doFind, replace: doReplace, print: doPrint,
+      zen: toggleZen, cheatsheet: toggleCheatsheet, toggleTheme
     };
     if (map[action]) map[action]();
   });
+
+  // Spickzettel-Overlay
+  $('#cheat-close').addEventListener('click', () => { els.cheatsheet.hidden = true; });
+  els.cheatsheet.addEventListener('click', (e) => { if (e.target === els.cheatsheet) els.cheatsheet.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !els.cheatsheet.hidden) els.cheatsheet.hidden = true; });
 
   // Drag & Drop
   window.addEventListener('dragover', (e) => { e.preventDefault(); });
@@ -683,10 +794,12 @@
     }
   });
 
-  applyTheme();
+  applyDesign();
+  setAutosave(state.autosave);
   renderRecent();
   updateToolbar();
   setStatus('Bereit');
+  if (!location.search.includes('test=1')) restoreSession();
 
   // Debug-Hook nur fuer die interne Verifikation (Screenshots + Save-Test).
   window.__test = {
@@ -697,6 +810,7 @@
     saveTo: (p) => writeTab(current(), p),
     setCM: (v) => { const t = current(); if (t && t.cm) t.cm.setValue(v); },
     getCM: () => { const t = current(); return t && t.cm ? t.cm.getValue() : null; },
-    setCell: (r, c, v) => { const t = current(); if (t && t.sheets) t.sheets[t.activeSheet].data[r][c] = v; }
+    setCell: (r, c, v) => { const t = current(); if (t && t.sheets) t.sheets[t.activeSheet].data[r][c] = v; },
+    setTheme, setAccent, cheatsheet: toggleCheatsheet, zen: toggleZen, tabCount: () => state.tabs.length
   };
 })();

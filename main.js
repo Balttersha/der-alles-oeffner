@@ -193,7 +193,10 @@ function buildMenu() {
         { label: 'Speichern', accelerator: 'CmdOrCtrl+S', click: send('save') },
         { label: 'Speichern unter...', accelerator: 'CmdOrCtrl+Shift+S', click: send('saveAs') },
         { type: 'separator' },
+        { label: 'Drucken...', accelerator: 'CmdOrCtrl+P', click: send('print') },
+        { type: 'separator' },
         { label: 'Tab schliessen', accelerator: 'CmdOrCtrl+W', click: send('close') },
+        { label: 'Geschlossenen Tab öffnen', accelerator: 'CmdOrCtrl+Shift+T', click: send('reopen') },
         { type: 'separator' },
         { role: 'quit', label: 'Beenden' }
       ]
@@ -209,13 +212,40 @@ function buildMenu() {
         { role: 'paste', label: 'Einfuegen' },
         { role: 'selectAll', label: 'Alles auswaehlen' },
         { type: 'separator' },
-        { label: 'Suchen...', accelerator: 'CmdOrCtrl+F', click: send('find') }
+        { label: 'Suchen...', accelerator: 'CmdOrCtrl+F', click: send('find') },
+        { label: 'Ersetzen...', accelerator: 'CmdOrCtrl+H', click: send('replace') }
       ]
     },
     {
       label: 'Ansicht',
       submenu: [
+        {
+          label: 'Design',
+          submenu: [
+            { label: 'Dunkel', click: send('theme:dunkel') },
+            { label: 'Hell', click: send('theme:hell') },
+            { label: 'Mitternacht', click: send('theme:mitternacht') },
+            { label: 'Hoher Kontrast', click: send('theme:kontrast') },
+            { type: 'separator' },
+            { label: 'Akzent: Blau', click: send('accent:blau') },
+            { label: 'Akzent: Violett', click: send('accent:violett') },
+            { label: 'Akzent: Grün', click: send('accent:gruen') },
+            { label: 'Akzent: Orange', click: send('accent:orange') },
+            { label: 'Akzent: Rot', click: send('accent:rot') }
+          ]
+        },
         { label: 'Hell / Dunkel umschalten', accelerator: 'CmdOrCtrl+Shift+L', click: send('toggleTheme') },
+        { label: 'Zen-Modus', accelerator: 'CmdOrCtrl+Shift+Z', click: send('zen') },
+        { label: 'Tastatur-Kürzel', accelerator: 'CmdOrCtrl+/', click: send('cheatsheet') },
+        {
+          label: 'Auto-Speichern',
+          type: 'checkbox',
+          checked: false,
+          click: (mi) => {
+            const w = BrowserWindow.getFocusedWindow() || mainWindow;
+            if (w) w.webContents.send('menu', 'autosave:' + (mi.checked ? 'on' : 'off'));
+          }
+        },
         { type: 'separator' },
         { role: 'reload', label: 'Neu laden' },
         { role: 'toggleDevTools', label: 'Entwicklertools' },
@@ -251,7 +281,8 @@ function createWindow() {
     }
   });
 
-  mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
+  const testMode = process.env.AO_CAPTURE || process.env.AO_SAVETEST;
+  mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'), testMode ? { search: 'test=1' } : undefined);
   mainWindow.on('closed', () => { mainWindow = null; });
 
   // End-to-End-Speicher-Test: oeffnet Dateien, aendert sie im UI-Modell,
@@ -308,6 +339,10 @@ function createWindow() {
             await mainWindow.webContents.executeJavaScript('window.__test && window.__test.preview()');
             await wait(700);
           }
+        }
+        if (process.env.AO_EVAL) {
+          await mainWindow.webContents.executeJavaScript(process.env.AO_EVAL);
+          await wait(500);
         }
         const img = await mainWindow.webContents.capturePage();
         fs.writeFileSync(process.env.AO_CAPTURE, img.toPNG());

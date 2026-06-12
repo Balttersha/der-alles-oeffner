@@ -61,10 +61,38 @@
           </div>
         </div>
         <footer id="statusbar">
-          <span id="status-text">Bereit</span>
-          <span id="status-kind"></span>
+          <div class="sb-left">
+            <span id="status-text">Bereit</span>
+            <span id="status-autosave" class="sb-badge" hidden>Auto-Speichern</span>
+          </div>
+          <div class="sb-right">
+            <span id="status-stats"></span>
+            <span id="status-kind"></span>
+          </div>
         </footer>
       </main>
+    </div>
+
+    <div id="cheatsheet" class="overlay" hidden>
+      <div class="overlay-card">
+        <h2>Tastatur-Kürzel</h2>
+        <div class="cheat-grid">
+          <div><kbd>Strg</kbd>+<kbd>O</kbd></div><div>Datei öffnen</div>
+          <div><kbd>Strg</kbd>+<kbd>N</kbd></div><div>Neue Notiz</div>
+          <div><kbd>Strg</kbd>+<kbd>S</kbd></div><div>Speichern</div>
+          <div><kbd>Strg</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></div><div>Speichern unter</div>
+          <div><kbd>Strg</kbd>+<kbd>P</kbd></div><div>Drucken</div>
+          <div><kbd>Strg</kbd>+<kbd>F</kbd></div><div>Suchen</div>
+          <div><kbd>Strg</kbd>+<kbd>H</kbd></div><div>Ersetzen</div>
+          <div><kbd>Strg</kbd>+<kbd>W</kbd></div><div>Tab schließen</div>
+          <div><kbd>Strg</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></div><div>Geschlossenen Tab öffnen</div>
+          <div><kbd>Strg</kbd>+<kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></div><div>Zoom größer / kleiner / zurück</div>
+          <div><kbd>Strg</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></div><div>Hell/Dunkel</div>
+          <div><kbd>Strg</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></div><div>Zen-Modus</div>
+          <div><kbd>Strg</kbd>+<kbd>/</kbd></div><div>Diese Übersicht</div>
+        </div>
+        <button class="btn" id="cheat-close">Schließen</button>
+      </div>
     </div>
   </div>
 

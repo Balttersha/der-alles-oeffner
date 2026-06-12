@@ -383,3 +383,82 @@ canvas.pdf-page { display: inline-block; margin: 0 auto 18px; box-shadow: 0 4px 
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; border: 3px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: content-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ======================================================================
+   Welle 1 — Themes, Akzente, Statusleiste, Overlay, Zen, Tabs
+   ====================================================================== */
+
+/* -- weitere Themes (zusaetzlich zu body.light) -- */
+body[data-theme="hell"] {
+  --bg: #f4f6fa; --bg-2: #ffffff; --bg-3: #eef1f6; --panel: #ffffff;
+  --line: #e2e6ee; --line-2: #d4dae6; --text: #1d2330; --muted: #5a6473;
+  --faint: #8a93a3; --shadow: 0 8px 30px rgba(20,30,60,0.1);
+}
+body[data-theme="mitternacht"] {
+  --bg: #0d1117; --bg-2: #11161f; --bg-3: #161c27; --panel: #11161f;
+  --line: #20283a; --line-2: #2b3650; --text: #e6edf6; --muted: #8b97ad; --faint: #5d6880;
+}
+body[data-theme="kontrast"] {
+  --bg: #000000; --bg-2: #0a0a0a; --bg-3: #141414; --panel: #0a0a0a;
+  --line: #333333; --line-2: #555555; --text: #ffffff; --muted: #cfcfcf; --faint: #9a9a9a;
+}
+
+/* -- Akzentfarben (nach den Themes, damit sie gewinnen) -- */
+body[data-accent="violett"] { --accent: #b693fe; --accent-2: #9b6cf2; --accent-soft: rgba(182,147,254,0.16); }
+body[data-accent="gruen"]   { --accent: #51cf8f; --accent-2: #2fb877; --accent-soft: rgba(81,207,143,0.16); }
+body[data-accent="orange"]  { --accent: #ffa94d; --accent-2: #f08a1d; --accent-soft: rgba(255,169,77,0.16); }
+body[data-accent="rot"]     { --accent: #ff6b6b; --accent-2: #f03e3e; --accent-soft: rgba(255,107,107,0.16); }
+
+/* -- Statusleiste -- */
+.sb-left, .sb-right { display: flex; align-items: center; gap: 12px; }
+.sb-badge {
+  font-size: 11px; padding: 1px 7px; border-radius: 5px;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent);
+}
+#status-stats { color: var(--faint); }
+
+/* -- Overlay (Spickzettel u.a.) -- */
+.overlay {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(0,0,0,0.55);
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(2px);
+}
+.overlay[hidden] { display: none; }
+.overlay-card {
+  background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 14px;
+  padding: 26px 30px; max-width: 540px; width: 90%; box-shadow: var(--shadow);
+}
+.overlay-card h2 { margin: 0 0 18px; font-size: 19px; }
+.cheat-grid { display: grid; grid-template-columns: auto 1fr; gap: 11px 18px; align-items: center; margin-bottom: 22px; }
+.cheat-grid > div:nth-child(odd) { text-align: right; color: var(--muted); }
+kbd {
+  font-family: var(--mono); font-size: 12px; background: var(--bg-3);
+  border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 2px 6px;
+}
+
+/* -- Zen-Modus -- */
+body.zen #sidebar { display: none; }
+
+/* -- Tabs: Pin + Drag -- */
+.tab.pinned { border-top: 2px solid var(--accent); }
+.tab.dragging { opacity: 0.45; }
+.tab.drag-over { box-shadow: inset 3px 0 0 var(--accent); }
+.tab-pin {
+  border: none; background: transparent; color: var(--faint);
+  cursor: pointer; font-size: 11px; padding: 2px 3px; border-radius: 4px;
+}
+.tab-pin:hover { background: var(--line-2); color: var(--text); }
+
+/* -- Drucken: nur das aktive Dokument, ohne App-Rahmen -- */
+@media print {
+  #toolbar, #sidebar, #tabbar, #statusbar,
+  .rt-toolbar, .xlsx-toolbar, .sheet-bar, .pdf-toolbar,
+  .tab-pin, .tab-close { display: none !important; }
+  html, body, #app, #body, #main, #editor-area { height: auto !important; overflow: visible !important; background: #fff !important; color: #000 !important; }
+  .pane { position: static !important; display: none !important; }
+  .pane.active { display: block !important; }
+  .cm-host, .CodeMirror, .CodeMirror-scroll { height: auto !important; overflow: visible !important; }
+  .CodeMirror { color: #000 !important; }
+  .rt-editor, .md-preview, .grid-wrap { overflow: visible !important; height: auto !important; color: #000 !important; }
+}
