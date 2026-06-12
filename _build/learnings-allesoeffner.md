@@ -1,5 +1,73 @@
 # Learnings — AllesOeffner (Universal-Datei-Editor, Electron)
 
+## Session 2 — 2026-06-12 (Vollausbau: 5 Wellen + Installer)
+
+Ausbau in 5 Wellen: Editor-Komfort/Themes, mehr Dateitypen (CSV-Raster, JSON-Baum,
+Hex, Audio/Video, ZIP, RTF/ODT/PPTX, Prettier), PDF-Editor (pdf-lib), Office-Tiefe
+(Word-Werkzeuge, Excel-Formeln/Diagramm, Export-Brücken), Windows-Integration
+(Icon, Installer, Dateiverknüpfungen, argv, Encoding). NSIS-Installer gebaut + die
+gepackte App verifiziert.
+
+---
+
+### L6 — CSP blockiert `Function()`/`eval` im Renderer: „läuft in Node, scheitert in der App" → Umgebung verdächtigen (GLOBAL)
+**Erkenntnis:** Die Excel-Formel-Engine lieferte im App-Renderer `#FEHLER`, in einem
+isolierten Node-Test mit identischen Daten aber das korrekte Ergebnis. Ursache: die
+Content-Security-Policy (`script-src` ohne `'unsafe-eval'`) blockiert den `Function`-
+Konstruktor; der Wurf landete im try/catch und wurde als `#FEHLER` getarnt.
+**Globales Prinzip:** Wenn dieselbe Logik in Node funktioniert, aber im Electron-
+Renderer (oder sandboxed iframe) fehlschlägt, ZUERST die Umgebung verdächtigen, nicht
+die Logik — allen voran CSP-Verbote für `eval`/`Function`, `wasm-unsafe-eval`, inline.
+**Arbeitsweg:** 1) Logik in Node isolieren (Daten 1:1 loggen + dort ausführen).
+2) Läuft Node grün, App rot → Umgebungs-Sperre (CSP) annehmen. 3) Lösung bevorzugt
+ohne CSP-Aufweichung: eval durch einen expliziten Parser ersetzen (hier: kleiner
+rekursiver Arithmetik-Parser). `'unsafe-eval'` nur als letztes Mittel.
+**Integration-Target:** globale CLAUDE.md Regel 2. **Status:** integriert.
+
+### L7 — electron-builder/Windows: winCodeSign-Symlinks ohne Admin entpacken (REFERENCE/Workaround)
+**Erkenntnis:** `npm run dist` brach ab mit „Cannot create symbolic link … Dem Client
+fehlt ein erforderliches Recht" beim Entpacken von `winCodeSign` (enthält macOS-
+`*.dylib`-Symlinks). Symlinks brauchen unter Windows Entwicklermodus/Admin. Den
+Entwicklermodus zu setzen ist eine maschinenweite Sicherheits-Änderung (vom
+Permission-Classifier zu Recht blockiert — NICHT umgehen).
+**Arbeitsweg (ohne OS-Recht zu ändern):** Das Cache-Archiv
+`%LOCALAPPDATA%\electron-builder\Cache\winCodeSign\*.7z` (winCodeSign-2.6.0) mit
+`7za x <a>.7z -o<cache>\winCodeSign\winCodeSign-2.6.0 -x!darwin -y` in den ERWARTETEN
+Endordner entpacken (`-x!darwin` schließt die Symlinks aus → exit 0). app-builder
+findet den fertigen Ordner und überspringt die Extraktion → Build läuft durch.
+Die übrigen Tools (nsis) haben keine Symlinks. Signieren wird mangels Zertifikat
+übersprungen (ok für unsignierten Installer).
+**Integration-Target:** Memory `reference-electron-builder-wincodesign-windows`.
+**Status:** integriert.
+
+### L8 — „Läuft in Dev" ≠ „läuft gepackt": asar-Pfade & Worker am gepackten Artefakt verifizieren (GLOBAL)
+**Erkenntnis:** Der Renderer lädt Libs per `../node_modules/...` und den pdf.js-Worker
+per Pfad. Im gepackten asar-Archiv können relative Asset-Pfade und vor allem Web-Worker
+brechen. Hier ging es gut — aber nur durch Test bewiesen, nicht angenommen.
+**Globales Prinzip:** Nach dem Packen IMMER das gepackte Binary über den ECHTEN
+Render-Pfad smoke-testen (besonders Worker/relatives Asset-Laden), nicht nur die
+Dev-Version. Der env-gatete Test-Hook funktioniert auch auf dem gepackten `.exe` →
+gepacktes Binary genauso ansteuern.
+**Arbeitsweg:** Nach `electron-builder`: `win-unpacked\App.exe` mit dem
+Capture-/Test-Hook starten, ein riskantes Feature (PDF/Worker) rendern, Screenshot
+prüfen. Erst dann gilt der Build als fertig.
+**Integration-Target:** globale CLAUDE.md Regel 2. **Status:** integriert.
+
+### L9 — Screenshot-Verifikation: capturePage-Größe prüfen, 0 Byte = GPU-Race, nicht Code-Bug (Arbeitsweg)
+**Erkenntnis:** 8 schnelle Electron-Starts hintereinander erzeugten 8× 0-Byte-PNGs
+(leeres capturePage, GPU-Compositor-Race), nicht weil der Code kaputt war. Mit
+`-NoNewWindow` + längerem Settle (600 ms) und Einzel-Isolation kamen valide 160–290 KB.
+**Arbeitsweg:** Capture-Dateien immer über die GRÖSSE prüfen (> Schwelle), nicht nur
+Existenz. 0 Byte → Race annehmen (isoliert wiederholen), nicht den Renderer verdächtigen.
+**Integration-Target:** Regel 2 (Mess-Hygiene). **Status:** notiert.
+
+### L10 — PowerShell-Commit-Messages ohne doppelte Anführungszeichen (Arbeitsweg)
+**Erkenntnis:** Mehrere Commits scheiterten, weil die here-string-Commit-Nachricht
+`"…"` enthielt → git zerlegte die Nachricht in Pathspecs. **Arbeitsweg:** Commit-
+Messages in PowerShell-here-strings ASCII und OHNE `"` halten. **Status:** notiert.
+
+---
+
 ## Session 1 — 2026-06-12
 
 Erster Build: Electron-Desktop-App für Text/Code, Word (.docx), Excel (.xlsx),
