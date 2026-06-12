@@ -523,6 +523,7 @@
   // src/lib/formulas.js wird in index.html VOR renderer.js geladen (window.AOLib).
   const { colLetter, colIndexFromLetters, evalFormula, cellDisplay, hexDumpLines, filterSheet, formatXml } = window.AOLib;
   const { canvasToPdf, rectToPdf, pathToPdf } = window.AOPdf;
+  const Tx = window.AOTools; // Werkzeuge + Befehlspalette (src/lib/tools.js)
 
   function buildXlsx(tab, pane, data, opts) {
     opts = opts || {};
@@ -1474,6 +1475,132 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Werkzeuge (Text/Code) + Befehlspalette
+  // ---------------------------------------------------------------------------
+
+  // Wendet eine reine Text-Transformation auf die Auswahl (oder, ohne Auswahl,
+  // das ganze Dokument) im aktiven Text-/Code-Editor an.
+  function applyToEditor(fn, label) {
+    const tab = current();
+    if (!tab || !tab.cm || tab.readOnly) { setStatus('Werkzeug nur im Text-/Code-Editor möglich'); return; }
+    const cm = tab.cm;
+    const sel = cm.getSelection();
+    const input = sel || cm.getValue();
+    let out;
+    try { out = fn(input); }
+    catch (e) { setStatus((label || 'Werkzeug') + ' fehlgeschlagen: ' + e.message); return; }
+    if (sel) { cm.replaceSelection(out); }
+    else { const c = cm.getCursor(); cm.setValue(out); cm.setCursor(c); }
+    cm.focus();
+    setStatus((label || 'Werkzeug') + ' ✓' + (sel ? ' (Auswahl)' : ''));
+  }
+
+  // name -> [Transformation, Statusmeldung]; Logik liegt getestet in AOTools.
+  const TOOL_MAP = {
+    sortAsc: [(t) => Tx.sortLines(t), 'Zeilen sortiert (A→Z)'],
+    sortDesc: [(t) => Tx.sortLines(t, { desc: true }), 'Zeilen sortiert (Z→A)'],
+    sortNum: [(t) => Tx.sortLines(t, { numeric: true }), 'Zeilen numerisch sortiert'],
+    dedupe: [(t) => Tx.dedupeLines(t), 'Duplikate entfernt'],
+    noEmpty: [(t) => Tx.removeEmptyLines(t), 'Leerzeilen entfernt'],
+    trim: [(t) => Tx.trimLines(t), 'Zeilen getrimmt'],
+    reverse: [(t) => Tx.reverseLines(t), 'Reihenfolge umgekehrt'],
+    upper: [(t) => Tx.changeCase(t, 'upper'), 'GROSSBUCHSTABEN'],
+    lower: [(t) => Tx.changeCase(t, 'lower'), 'kleinbuchstaben'],
+    title: [(t) => Tx.changeCase(t, 'title'), 'Titel-Schreibweise'],
+    csv2json: [(t) => Tx.csvToJson(t), 'CSV zu JSON'],
+    json2csv: [(t) => Tx.jsonToCsv(t), 'JSON zu CSV'],
+    jsonPretty: [(t) => Tx.prettyJson(t), 'JSON verschönert'],
+    jsonMin: [(t) => Tx.minifyJson(t), 'JSON minimiert'],
+    jsonSort: [(t) => Tx.sortJsonKeys(t), 'JSON-Schlüssel sortiert'],
+    b64enc: [(t) => Tx.base64Encode(t), 'Base64 codiert'],
+    b64dec: [(t) => Tx.base64Decode(t), 'Base64 decodiert'],
+    urlenc: [(t) => Tx.urlEncode(t), 'URL codiert'],
+    urldec: [(t) => Tx.urlDecode(t), 'URL decodiert']
+  };
+
+  function runTool(name) {
+    if (name === 'stats') return showTextStats();
+    const t = TOOL_MAP[name];
+    if (t) applyToEditor(t[0], t[1]);
+  }
+
+  function showTextStats() {
+    const tab = current();
+    if (!tab || !tab.cm) { setStatus('Statistik nur im Text-/Code-Editor möglich'); return; }
+    const s = Tx.textStats(tab.cm.getValue());
+    const row = (k, v) => '<tr><td>' + k + '</td><td style="text-align:right"><b>' + v + '</b></td></tr>';
+    showOverlay('Textstatistik', '<table class="stat-table">' +
+      row('Zeichen', s.chars) + row('Zeichen (ohne Leerraum)', s.charsNoSpaces) +
+      row('Wörter', s.words) + row('Zeilen', s.lines) +
+      row('Sätze', s.sentences) + row('Lesezeit', s.readingMin + ' Min') + '</table>');
+  }
+
+  // Befehlspalette (Strg+Shift+P): unscharfe Suche ueber alle Aktionen.
+  function paletteCommands() {
+    const cmds = [
+      { label: 'Datei öffnen', run: openDialog },
+      { label: 'Neues Dokument', run: newDoc },
+      { label: 'Speichern', run: saveActive },
+      { label: 'Speichern unter', run: saveAsActive },
+      { label: 'Drucken', run: doPrint },
+      { label: 'Suchen', run: doFind },
+      { label: 'Ersetzen', run: doReplace },
+      { label: 'Code formatieren', run: formatActive },
+      { label: 'Als PDF exportieren', run: () => exportAs('pdf') },
+      { label: 'Als HTML exportieren', run: () => exportAs('html') },
+      { label: 'Als Word exportieren', run: () => exportAs('docx') },
+      { label: 'Zen-Modus umschalten', run: toggleZen },
+      { label: 'Hell / Dunkel umschalten', run: toggleTheme },
+      { label: 'Tastatur-Kürzel anzeigen', run: toggleCheatsheet },
+      { label: 'Textstatistik', run: showTextStats },
+      { label: 'Über Der alles Öffner', run: showAbout }
+    ];
+    [['Dunkel', 'dunkel'], ['Hell', 'hell'], ['Mitternacht', 'mitternacht'], ['Hoher Kontrast', 'kontrast']]
+      .forEach(([name, id]) => cmds.push({ label: 'Design: ' + name, run: () => setTheme(id) }));
+    Object.keys(TOOL_MAP).forEach((k) => cmds.push({ label: 'Werkzeug: ' + TOOL_MAP[k][1], run: () => runTool(k) }));
+    return cmds;
+  }
+
+  function openCommandPalette() {
+    if ($('#cmd-palette')) return;
+    const all = paletteCommands();
+    const wrap = document.createElement('div');
+    wrap.className = 'overlay';
+    wrap.id = 'cmd-palette';
+    wrap.innerHTML = '<div class="cmd-card">' +
+      '<input class="cmd-input" type="text" placeholder="Befehl eingeben…" autocomplete="off" spellcheck="false">' +
+      '<div class="cmd-list"></div></div>';
+    document.body.appendChild(wrap);
+    const input = wrap.querySelector('.cmd-input');
+    const list = wrap.querySelector('.cmd-list');
+    let items = all, sel = 0;
+    function render() {
+      list.innerHTML = '';
+      items.forEach((c, i) => {
+        const it = document.createElement('div');
+        it.className = 'cmd-item' + (i === sel ? ' active' : '');
+        it.textContent = c.label;
+        it.addEventListener('mousedown', (e) => { e.preventDefault(); fire(c); });
+        list.appendChild(it);
+      });
+      const act = list.querySelector('.cmd-item.active');
+      if (act) act.scrollIntoView({ block: 'nearest' });
+    }
+    function fire(c) { close(); c.run(); }
+    function close() { wrap.remove(); }
+    input.addEventListener('input', () => { items = Tx.fuzzyFilter(input.value, all, (x) => x.label); sel = 0; render(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); render(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); render(); e.preventDefault(); }
+      else if (e.key === 'Enter') { if (items[sel]) fire(items[sel]); e.preventDefault(); }
+      else if (e.key === 'Escape') { close(); }
+    });
+    wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) close(); });
+    render();
+    input.focus();
+  }
+
+  // ---------------------------------------------------------------------------
   // Verdrahtung
   // ---------------------------------------------------------------------------
 
@@ -1493,6 +1620,8 @@
     if (action.startsWith('autosave:')) { setAutosave(action.slice(9) === 'on'); return; }
     if (action.startsWith('export:')) { exportAs(action.slice(7)); return; }
     if (action.startsWith('encoding:')) { reopenWithEncoding(action.slice(9)); return; }
+    if (action.startsWith('tool:')) { runTool(action.slice(5)); return; }
+    if (action === 'palette') { openCommandPalette(); return; }
     const map = {
       open: openDialog, new: newDoc, save: saveActive, saveAs: saveAsActive,
       close: () => state.activeId && closeTab(state.activeId),
@@ -1554,6 +1683,7 @@
     format: formatActive, preview2: togglePreview, kind: () => { const t = current(); return t ? t.kind : null; },
     pdf: () => { const t = current(); return t ? t.pdfActions : null; },
     xlsx: () => { const t = current(); return t ? t.xlsxActions : null; }, exportAs,
-    about: showAbout, encoding: reopenWithEncoding, checkUpdate, format2: formatActive
+    about: showAbout, encoding: reopenWithEncoding, checkUpdate, format2: formatActive,
+    palette: openCommandPalette, tool: runTool, stats: showTextStats, toolNames: () => Object.keys(TOOL_MAP)
   };
 })();

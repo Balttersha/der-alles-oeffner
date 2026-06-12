@@ -446,6 +446,54 @@ function buildMenu() {
       ]
     },
     {
+      label: 'Werkzeuge',
+      submenu: [
+        { label: 'Befehlspalette...', accelerator: 'CmdOrCtrl+Shift+P', click: send('palette') },
+        { type: 'separator' },
+        {
+          label: 'Zeilen',
+          submenu: [
+            { label: 'Sortieren A→Z', click: send('tool:sortAsc') },
+            { label: 'Sortieren Z→A', click: send('tool:sortDesc') },
+            { label: 'Numerisch sortieren', click: send('tool:sortNum') },
+            { label: 'Duplikate entfernen', click: send('tool:dedupe') },
+            { label: 'Leerzeilen entfernen', click: send('tool:noEmpty') },
+            { label: 'Zeilen trimmen', click: send('tool:trim') },
+            { label: 'Reihenfolge umkehren', click: send('tool:reverse') }
+          ]
+        },
+        {
+          label: 'Gross-/Kleinschreibung',
+          submenu: [
+            { label: 'GROSSBUCHSTABEN', click: send('tool:upper') },
+            { label: 'kleinbuchstaben', click: send('tool:lower') },
+            { label: 'Titel-Schreibweise', click: send('tool:title') }
+          ]
+        },
+        {
+          label: 'Konvertieren',
+          submenu: [
+            { label: 'CSV zu JSON', click: send('tool:csv2json') },
+            { label: 'JSON zu CSV', click: send('tool:json2csv') },
+            { label: 'JSON verschönern', click: send('tool:jsonPretty') },
+            { label: 'JSON minimieren', click: send('tool:jsonMin') },
+            { label: 'JSON-Schlüssel sortieren', click: send('tool:jsonSort') }
+          ]
+        },
+        {
+          label: 'Codieren',
+          submenu: [
+            { label: 'Base64 codieren', click: send('tool:b64enc') },
+            { label: 'Base64 decodieren', click: send('tool:b64dec') },
+            { label: 'URL codieren', click: send('tool:urlenc') },
+            { label: 'URL decodieren', click: send('tool:urldec') }
+          ]
+        },
+        { type: 'separator' },
+        { label: 'Textstatistik', click: send('tool:stats') }
+      ]
+    },
+    {
       label: 'Hilfe',
       submenu: [
         { label: 'Tastatur-Kürzel', accelerator: 'CmdOrCtrl+/', click: send('cheatsheet') },

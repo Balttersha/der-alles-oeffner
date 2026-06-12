@@ -28,6 +28,7 @@ in einem Fenster mit Tabs wie im Browser.
 - **Neu:** `Strg+N` · **Speichern:** `Strg+S` · **Speichern unter:** `Strg+Shift+S`
 - **Drucken:** `Strg+P` · **Exportieren:** Menü Datei → Exportieren als (PDF/HTML/DOCX)
 - **Suchen:** `Strg+F` · **Ersetzen:** `Strg+H` · **Code formatieren:** `Strg+Alt+F`
+- **Befehlspalette:** `Strg+Shift+P` — jede Aktion per unscharfer Suche finden und ausführen
 - **Tab schließen:** `Strg+W` · **Geschlossenen Tab öffnen:** `Strg+Shift+T`
 - **Zoom:** `Strg +/−/0` · **Hell/Dunkel:** `Strg+Shift+L` · **Zen-Modus:** `Strg+Shift+Z`
 - **Tastatur-Übersicht:** `Strg+/`
@@ -44,6 +45,11 @@ in einem Fenster mit Tabs wie im Browser.
 - **Word:** Fett/Kursiv/Unterstrichen, Schriftgröße, Textfarbe, Ausrichtung,
   Überschriften, Listen, Tabelle und Bild einfügen, Rechtschreibprüfung (de).
 - **Markdown:** Editor links, gerenderte Vorschau rechts.
+- **Werkzeuge (Text/Code):** Zeilen sortieren (A→Z, Z→A, numerisch), Duplikate &
+  Leerzeilen entfernen, trimmen, umkehren, GROSS/klein/Titel; CSV↔JSON,
+  JSON verschönern/minimieren/Schlüssel sortieren; Base64- und URL-Codierung;
+  Textstatistik (Zeichen/Wörter/Sätze/Lesezeit). Wirkt auf die Auswahl oder das
+  ganze Dokument. Alles auch über die **Befehlspalette** (`Strg+Shift+P`).
 
 ## Starten (Entwicklung)
 
@@ -58,8 +64,10 @@ npm start
 npm test
 ```
 
-27 automatische Tests (Node-Test-Runner, ohne Extra-Abhängigkeit) sichern die
-fehleranfälligen Teile ab: die Excel-Formel-Engine (`src/lib/formulas.js`), die
+68 automatische Tests (Node-Test-Runner, ohne Extra-Abhängigkeit) sichern die
+fehleranfälligen Teile ab: die Excel-Formel-Engine und die Werkzeuge
+(`src/lib/formulas.js`, `src/lib/tools.js`: Zeilen-Ops, CSV↔JSON, Base64/URL,
+Fuzzy-Suche, Statistik), die PDF-Koordinaten (`src/lib/pdfutil.js`), die
 Datei-Parser (`lib/parsers.js`: RTF/XML/ODT/PPTX/ZIP) und die Datei-Round-Trips
 (xlsx, csv, docx, pdf, prettier). Diese Logik liegt bewusst in geteilten Modulen,
 die der Renderer/Hauptprozess **und** die Tests nutzen — keine Duplikate.

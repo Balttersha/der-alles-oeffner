@@ -53,3 +53,14 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] Über-Dialog + Versions-/Update-Check
 - [x] Auto-Update: electron-updater verdrahtet (Prüfen → Herunterladen → Installieren),
       Start-Check + Menü; braucht nur noch GitHub-Releases + owner/repo in package.json
+
+## Welle 6 — Werkzeuge & Befehlspalette  ✅ FERTIG (test-driven)
+- [x] Werkzeuge-Menü (Text/Code): Zeilen sortieren (A→Z/Z→A/numerisch), Duplikate/
+      Leerzeilen entfernen, trimmen, umkehren, GROSS/klein/Titel — wirkt auf Auswahl
+      oder ganzes Dokument
+- [x] Konvertieren: CSV→JSON, JSON→CSV, JSON verschönern/minimieren/Schlüssel sortieren
+- [x] Codieren: Base64 (UTF-8-sicher) + URL codieren/decodieren
+- [x] Textstatistik (Zeichen/Wörter/Zeilen/Sätze/Lesezeit)
+- [x] Befehlspalette (Strg+Shift+P) mit unscharfer Suche über alle Aktionen
+- [x] 27 neue Tests in `src/lib/tools.js` (Summe 68), App-Pfad objektiv per
+      Datei-Round-Trip verifiziert, Palette per Screenshot
