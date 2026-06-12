@@ -529,8 +529,13 @@
     tab.isCsv = !!opts.csv;
     tab.delimiter = opts.delimiter || ',';
     tab.sheets = (data.sheets && data.sheets.length ? data.sheets : [{ name: 'Tabelle1', data: [['']] }])
-      .map((s) => ({ name: s.name, data: s.data && s.data.length ? s.data.map((r) => r.slice()) : [['']] }));
+      .map((s) => ({
+        name: s.name,
+        data: s.data && s.data.length ? s.data.map((r) => r.slice()) : [['']],
+        styles: s.styles ? Object.assign({}, s.styles) : {}
+      }));
     tab.activeSheet = 0;
+    tab.activeCell = null;
 
     const toolbar = document.createElement('div');
     toolbar.className = 'xlsx-toolbar';
@@ -539,6 +544,36 @@
     toolbar.appendChild(addRow);
     toolbar.appendChild(addCol);
     toolbar.appendChild(mkBtn('Diagramm', () => showChart()));
+
+    // Zellformat (Fett / Textfarbe / Fuellung) fuer die zuletzt angeklickte Zelle
+    function applyFormat(patch) {
+      const ac = tab.activeCell;
+      if (!ac) { setStatus('Erst eine Zelle anklicken, dann formatieren'); return; }
+      const s = sheet();
+      const key = ac.r + ',' + ac.c;
+      const next = Object.assign({}, s.styles[key] || {}, patch);
+      Object.keys(next).forEach((k) => { if (!next[k]) delete next[k]; });
+      if (Object.keys(next).length) s.styles[key] = next; else delete s.styles[key];
+      markDirty(tab); renderGrid();
+    }
+    const btnBold = mkBtn('F', () => {
+      const ac = tab.activeCell; if (!ac) { setStatus('Erst eine Zelle anklicken'); return; }
+      const cur = sheet().styles[ac.r + ',' + ac.c];
+      applyFormat({ bold: !(cur && cur.bold) });
+    });
+    btnBold.style.fontWeight = 'bold'; btnBold.title = 'Fett (aktive Zelle)';
+    const colorIn = document.createElement('input');
+    colorIn.type = 'color'; colorIn.className = 'rt-color'; colorIn.title = 'Textfarbe'; colorIn.value = '#d6336c';
+    colorIn.addEventListener('input', () => applyFormat({ color: colorIn.value.toUpperCase() }));
+    const fillIn = document.createElement('input');
+    fillIn.type = 'color'; fillIn.className = 'rt-color'; fillIn.title = 'Füllfarbe'; fillIn.value = '#fff3bf';
+    fillIn.addEventListener('input', () => applyFormat({ fill: fillIn.value.toUpperCase() }));
+    const btnClear = mkBtn('⌫ Format', () => {
+      const ac = tab.activeCell; if (!ac) return;
+      delete sheet().styles[ac.r + ',' + ac.c]; markDirty(tab); renderGrid();
+    });
+    btnClear.title = 'Formatierung der Zelle entfernen';
+    toolbar.append(btnBold, colorIn, fillIn, btnClear);
 
     // Spaltenfilter (Logik test-driven in src/lib/formulas.js: filterSheet)
     tab.filterCol = 0;
@@ -639,6 +674,12 @@
           td.textContent = cellDisplay(raw, s.data);
           td.dataset.r = r;
           td.dataset.c = c;
+          const st = s.styles[r + ',' + c];
+          if (st) {
+            if (st.bold) td.style.fontWeight = 'bold';
+            if (st.color) td.style.color = st.color;
+            if (st.fill) td.style.background = st.fill;
+          }
           tr.appendChild(td);
         }
         tbody.appendChild(tr);
@@ -649,6 +690,7 @@
       table.addEventListener('focusin', (e) => {
         const td = e.target;
         if (td.classList && td.classList.contains('cell')) {
+          tab.activeCell = { r: +td.dataset.r, c: +td.dataset.c };
           const raw = s.data[+td.dataset.r][+td.dataset.c];
           td.textContent = raw != null ? raw : '';
         }
@@ -730,14 +772,15 @@
     renderGrid();
     tab.getPayload = () => (tab.isCsv
       ? { kind: 'csv', delimiter: tab.delimiter, sheets: [{ name: tab.sheets[0].name, data: tab.sheets[0].data }] }
-      : { kind: 'xlsx', sheets: tab.sheets.map((s) => ({ name: s.name, data: s.data })) });
+      : { kind: 'xlsx', sheets: tab.sheets.map((s) => ({ name: s.name, data: s.data, styles: s.styles })) });
     tab.xlsxActions = {
       sort: sortByColumn, chart: showChart, recompute: renderGrid,
       setFilter: (col, q) => {
         tab.filterCol = col; tab.filterQuery = q;
         filterInput.value = q; filterCol.value = String(col);
         renderGrid();
-      }
+      },
+      setStyle: (r, c, st) => { sheet().styles[r + ',' + c] = st; tab.activeCell = { r, c }; markDirty(tab); renderGrid(); }
     };
   }
 

@@ -47,15 +47,22 @@ async function readFile(filePath, encoding) {
       return { kind: 'docx', html: result.value || '<p></p>', messages: result.messages || [] };
     }
 
-    if (ext === 'xlsx' || ext === 'xls') {
+    if (ext === 'xlsx') {
+      const { readXlsx } = require('./lib/xlsxstyle');
+      const res = await readXlsx(filePath); // { sheets: [{ name, data, styles }] }
+      return { kind: 'xlsx', sheets: res.sheets };
+    }
+
+    if (ext === 'xls') {
+      // Altes BIFF-Format: SheetJS lesen (ohne Stile)
       const XLSX = require('xlsx');
       const wb = XLSX.readFile(filePath, { cellDates: true });
       const sheets = wb.SheetNames.map((name) => {
         const ws = wb.Sheets[name];
         const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: true });
-        return { name, data: data.length ? data : [['']] };
+        return { name, data: data.length ? data : [['']], styles: {} };
       });
-      return { kind: 'xlsx', sheets: sheets.length ? sheets : [{ name: 'Tabelle1', data: [['']] }] };
+      return { kind: 'xlsx', sheets: sheets.length ? sheets : [{ name: 'Tabelle1', data: [['']], styles: {} }] };
     }
 
     if (ext === 'pdf') {
@@ -156,15 +163,8 @@ async function writeFile(args) {
     }
 
     if (kind === 'xlsx') {
-      const XLSX = require('xlsx');
-      const wb = XLSX.utils.book_new();
-      const sheets = args.sheets && args.sheets.length ? args.sheets : [{ name: 'Tabelle1', data: [['']] }];
-      sheets.forEach((s, idx) => {
-        const ws = XLSX.utils.aoa_to_sheet(s.data && s.data.length ? s.data : [['']]);
-        let name = (s.name || `Tabelle${idx + 1}`).slice(0, 31).replace(/[\\/?*\[\]:]/g, '_');
-        XLSX.utils.book_append_sheet(wb, ws, name);
-      });
-      XLSX.writeFile(wb, filePath);
+      const { writeXlsx } = require('./lib/xlsxstyle');
+      await writeXlsx(filePath, args.sheets);
       return { ok: true };
     }
 

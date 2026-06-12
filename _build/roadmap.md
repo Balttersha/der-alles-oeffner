@@ -42,7 +42,7 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] Excel: Sortieren (Spaltenkopf klicken) + Balkendiagramm
 - [x] Export-Brücken: Text/MD/Word → PDF + HTML + DOCX
 - [x] Excel Filtern (Spaltenfilter: Text + numerisch >,<,>=,<=,= ) — test-driven
-- [ ] Excel Zellformat (Farbe/Fett pro Zelle) (offen)
+- [x] Excel Zellformat (Fett/Textfarbe/Füllung pro Zelle) — persistiert via exceljs, Round-Trip getestet
 
 ## Welle 5 — Windows-Integration  ✅ FERTIG
 - [x] Eigenes App-Icon (Dokumentstapel, Markenverlauf)
