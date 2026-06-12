@@ -41,7 +41,11 @@ in einem Fenster mit Tabs wie im Browser.
 - **Excel/CSV:** Formeln mit `=` (`=SUMME(A2:A9)`, `=MITTELWERT`, `MIN`, `MAX`,
   `ANZAHL` und `+ - * / ( )`), Spaltenkopf klicken zum Sortieren, Balkendiagramm.
 - **PDF:** Miniaturen-Leiste, Seiten drehen/löschen/neu sortieren (Drag)/extrahieren,
-  PDFs zusammenführen, Text suchen und exportieren, Bereiche gelb markieren.
+  PDFs zusammenführen, Text suchen und exportieren, Bereiche gelb markieren,
+  Freihand zeichnen, Formulare ausfüllen. **Text schreiben:** „Notiz" wählen →
+  auf die Seite klicken → in einer schwebenden Box tippen (mehrzeilig, verschiebbar)
+  mit wählbarer **Größe, Farbe und Schriftart** (Standard/Serif/Mono). **Rückgängig**
+  nimmt die letzte Annotation zurück.
 - **Word:** Fett/Kursiv/Unterstrichen, Schriftgröße, Textfarbe, Ausrichtung,
   Überschriften, Listen, Tabelle und Bild einfügen, Rechtschreibprüfung (de).
 - **Markdown:** Editor links, gerenderte Vorschau rechts.
@@ -104,8 +108,12 @@ Dann erkennt die installierte App neue Releases automatisch und bietet das Updat
 
 ## Ehrliche Grenzen (bewusst so gebaut)
 
-- **PDF:** kein Umschreiben des Fließtextes (das kann kein Werkzeug verlustfrei).
-  Freihand-Zeichnen, Text-Notizen und Formular-Ausfüllen sind noch offen.
+- **PDF:** Text hinzufügen (Notizen, mehrzeilig, mit Größe/Farbe/Schriftart),
+  zeichnen, markieren, Formulare ausfüllen und Seiten verwalten funktioniert.
+  Was bewusst NICHT geht: **vorhandenen Fließtext umschreiben** (bestehende Wörter
+  im PDF ändern/löschen) — das kann kein Werkzeug verlustfrei, weil PDF-Text nicht
+  als editierbarer Fließtext gespeichert ist. Workaround: alten Text mit „Markieren"
+  verdecken und mit „Notiz" neuen Text daraufsetzen.
 - **Word:** sehr komplexe Layouts (Spalten, Kopf-/Fußzeilen, eingebettete Objekte)
   werden beim Lesen vereinfacht; Text/Überschriften/Listen sind verlustarm.
 - **Excel:** Werte, Formeln und Zellformat (Fett/Textfarbe/Füllung) werden via

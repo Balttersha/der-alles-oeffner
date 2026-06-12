@@ -524,6 +524,7 @@
   const { colLetter, colIndexFromLetters, evalFormula, cellDisplay, hexDumpLines, filterSheet, formatXml } = window.AOLib;
   const { canvasToPdf, rectToPdf, pathToPdf } = window.AOPdf;
   const Tx = window.AOTools; // Werkzeuge + Befehlspalette (src/lib/tools.js)
+  const Px = window.AOPdfText; // PDF-Text schreiben: Farbe/Schrift/Platzierung (src/lib/pdftext.js)
 
   function buildXlsx(tab, pane, data, opts) {
     opts = opts || {};
@@ -811,6 +812,8 @@
     let pdfDoc = null;
     let selectedPage = 0;
     let tool = 'none'; // 'none' | 'highlight' | 'draw' | 'note'
+    tab.noteStyle = { sizePt: 14, color: '#d92620', family: 'standard' };
+    const undoStack = []; // letzte pdfBytes-Staende vor jeder Annotation (max 20)
 
     const mkBtn = (label, title, fn) => {
       const b = document.createElement('button');
@@ -833,7 +836,8 @@
       [btnHl, btnDraw, btnNote].forEach((b) => b.classList.remove('btn-primary'));
       if (tool !== 'none') btn.classList.add('btn-primary');
       body.classList.toggle('tool-mode', tool !== 'none');
-      const hint = { highlight: 'Markieren: Bereich aufziehen', draw: 'Zeichnen: mit gedrückter Maus ziehen', note: 'Notiz: auf die Seite klicken' };
+      noteBar.hidden = tool !== 'note';
+      const hint = { highlight: 'Markieren: Bereich aufziehen', draw: 'Zeichnen: mit gedrückter Maus ziehen', note: 'Notiz: auf die Seite klicken, dann tippen' };
       setStatus(tool === 'none' ? 'Werkzeug aus' : hint[tool]);
     }
     const btnHl = mkBtn('Markieren', 'Bereich gelb markieren', () => setTool('highlight', btnHl));
@@ -851,9 +855,32 @@
       mkBtn('Zusammenführen', 'Weitere PDF anhängen', () => guard(mergePdf)),
       mkBtn('Teilen', 'Aktuelle Seite herauslösen', () => guard(extractPage)),
       btnHl, btnDraw, btnNote,
+      mkBtn('Rückgängig', 'Letzte Annotation zurücknehmen', () => guard(undoPdf)),
       mkBtn('Formular', 'Formularfelder ausfüllen', () => guard(openForm)),
       mkBtn('Text exportieren', 'Gesamten Text als Notiz', () => guard(exportText))
     );
+
+    // Stil-Leiste fuer das Schreiben (nur sichtbar bei aktivem Notiz-Werkzeug)
+    const noteBar = document.createElement('div');
+    noteBar.className = 'pdf-note-bar';
+    noteBar.hidden = true;
+    const nbLabel = document.createElement('span'); nbLabel.className = 'nb-label'; nbLabel.textContent = 'Text schreiben:';
+    const sizeIn = document.createElement('input');
+    sizeIn.type = 'number'; sizeIn.min = '6'; sizeIn.max = '96'; sizeIn.value = String(tab.noteStyle.sizePt);
+    sizeIn.className = 'nb-size'; sizeIn.title = 'Schriftgröße (pt)';
+    sizeIn.addEventListener('change', () => { tab.noteStyle.sizePt = Math.max(6, Math.min(96, parseInt(sizeIn.value) || 14)); });
+    const colorIn = document.createElement('input');
+    colorIn.type = 'color'; colorIn.value = tab.noteStyle.color; colorIn.className = 'nb-color'; colorIn.title = 'Textfarbe';
+    colorIn.addEventListener('input', () => { tab.noteStyle.color = colorIn.value; });
+    const fontSel = document.createElement('select');
+    fontSel.className = 'nb-font'; fontSel.title = 'Schriftart';
+    [['standard', 'Standard'], ['serif', 'Serif'], ['mono', 'Mono']].forEach(([v, t]) => {
+      const o = document.createElement('option'); o.value = v; o.textContent = t; fontSel.appendChild(o);
+    });
+    fontSel.value = tab.noteStyle.family;
+    fontSel.addEventListener('change', () => { tab.noteStyle.family = fontSel.value; });
+    const nbHint = document.createElement('span'); nbHint.className = 'nb-hint'; nbHint.textContent = 'auf die Seite klicken → tippen → Setzen (Strg+Enter)';
+    noteBar.append(nbLabel, sizeIn, colorIn, fontSel, nbHint);
 
     const body = document.createElement('div');
     body.className = 'pdf-body';
@@ -863,6 +890,7 @@
     cont.className = 'pdf-pages';
     body.append(thumbs, cont);
     pane.appendChild(toolbar);
+    pane.appendChild(noteBar);
     pane.appendChild(body);
 
     async function guard(fn) {
@@ -959,8 +987,7 @@
           poly.setAttribute('fill', 'none'); poly.setAttribute('stroke', '#e0322f'); poly.setAttribute('stroke-width', '2');
           svg.appendChild(poly); svg._poly = poly; wrap.appendChild(svg);
         } else if (tool === 'note') {
-          const text = prompt('Notiz-Text:');
-          if (text) guard(() => bakeNote(pageIndex, pt, text));
+          openNoteEditor(wrap, pageIndex, pt);
         }
       });
       wrap.addEventListener('mousemove', (e) => {
@@ -990,7 +1017,18 @@
       });
     }
 
+    function pushUndo() {
+      undoStack.push(tab.pdfBytes.slice());
+      if (undoStack.length > 20) undoStack.shift();
+    }
+    async function undoPdf() {
+      if (!undoStack.length) { setStatus('Nichts zum Rückgängigmachen'); return; }
+      tab.pdfBytes = undoStack.pop(); markDirty(tab); await reload();
+      setStatus('Annotation zurückgenommen');
+    }
+
     async function bakeHighlight(pageIndex, rc) {
+      pushUndo();
       const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
       const pg = src.getPage(pageIndex);
       const r = rectToPdf(rc, scale, pg.getHeight());
@@ -1000,6 +1038,7 @@
     }
 
     async function bakeDraw(pageIndex, points) {
+      pushUndo();
       const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
       const pg = src.getPage(pageIndex);
       const pts = pathToPdf(points, scale, pg.getHeight());
@@ -1010,13 +1049,79 @@
       setStatus('Zeichnung hinzugefügt');
     }
 
-    async function bakeNote(pageIndex, pt, text) {
+    // Schwebenden, ziehbaren Text-Editor an der Klickposition oeffnen.
+    function openNoteEditor(wrap, pageIndex, pt) {
+      const existing = wrap.querySelector('.pdf-note-edit');
+      if (existing) existing.remove();
+      const st = tab.noteStyle;
+      const ed = document.createElement('div');
+      ed.className = 'pdf-note-edit';
+      ed.style.left = pt.x + 'px';
+      ed.style.top = pt.y + 'px';
+      const fam = { standard: 'Helvetica, Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, monospace' };
+      const head = document.createElement('div');
+      head.className = 'pne-head';
+      const grip = document.createElement('span'); grip.className = 'pne-grip'; grip.textContent = '↕ ziehen';
+      const setBtn = document.createElement('button'); setBtn.className = 'btn pne-set'; setBtn.textContent = 'Setzen';
+      const cancelBtn = document.createElement('button'); cancelBtn.className = 'btn pne-cancel'; cancelBtn.textContent = '✕';
+      head.append(grip, setBtn, cancelBtn);
+      const ta = document.createElement('textarea');
+      ta.className = 'pne-text'; ta.rows = 1; ta.placeholder = 'Text ...';
+      ta.style.fontFamily = fam[st.family] || fam.standard;
+      ta.style.fontSize = (st.sizePt * scale) + 'px';
+      ta.style.color = st.color;
+      ta.style.lineHeight = '1.3';
+      ed.append(head, ta);
+      wrap.appendChild(ed);
+      ta.focus();
+      const autosize = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+      ta.addEventListener('input', autosize); autosize();
+
+      function commit() {
+        const text = ta.value;
+        const r = wrap.getBoundingClientRect();
+        const tr = ta.getBoundingClientRect();
+        const finalPt = { x: tr.left - r.left + 4, y: tr.top - r.top + 2 };
+        ed.remove();
+        if (text.trim()) guard(() => bakeNoteMulti(pageIndex, finalPt, text, Object.assign({}, st)));
+      }
+      setBtn.addEventListener('click', commit);
+      cancelBtn.addEventListener('click', () => ed.remove());
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); ed.remove(); }
+        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
+      });
+      // Ziehen ueber den Kopf-Griff
+      grip.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const r = wrap.getBoundingClientRect();
+        const offX = e.clientX - ed.getBoundingClientRect().left;
+        const offY = e.clientY - ed.getBoundingClientRect().top;
+        const move = (ev) => {
+          ed.style.left = Math.max(0, ev.clientX - r.left - offX) + 'px';
+          ed.style.top = Math.max(0, ev.clientY - r.top - offY) + 'px';
+        };
+        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+      });
+    }
+
+    // Mehrzeiligen, gestylten Text ins PDF backen (Groesse/Farbe/Schrift aus style).
+    async function bakeNoteMulti(pageIndex, pt, text, style) {
+      pushUndo();
       const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
       const pg = src.getPage(pageIndex);
-      const p = canvasToPdf(pt.x, pt.y, scale, pg.getHeight());
-      pg.drawText(text, { x: p.x, y: Math.max(2, p.y - 12), size: 12, color: PDFLib.rgb(0.85, 0.15, 0.12) });
+      const font = await src.embedFont(PDFLib.StandardFonts[Px.fontFamilyToStandard(style.family)]);
+      const col = Px.parseColorToRgb(style.color);
+      const lines = Px.layoutTextLines(text, {
+        x: pt.x, y: pt.y, scale, pageHeight: pg.getHeight(), sizePt: style.sizePt, lineGap: 1.3
+      });
+      lines.forEach((l) => {
+        if (l.text === '') return;
+        pg.drawText(l.text, { x: l.x, y: l.y, size: l.size, font, color: PDFLib.rgb(col.r, col.g, col.b) });
+      });
       tab.pdfBytes = await src.save(); markDirty(tab); await reload();
-      setStatus('Notiz hinzugefügt');
+      setStatus('Text geschrieben (' + lines.length + ' Zeile' + (lines.length > 1 ? 'n' : '') + ')');
     }
 
     async function openForm() {
@@ -1144,8 +1249,11 @@
       select: (i) => { selectedPage = i; markSelected(); },
       pages: () => (pdfDoc ? pdfDoc.numPages : 0),
       form: () => guard(openForm),
+      undo: () => guard(undoPdf),
+      undoCount: () => undoStack.length,
       testDraw: () => guard(() => bakeDraw(selectedPage, [{ x: 70, y: 70 }, { x: 160, y: 150 }, { x: 250, y: 90 }])),
-      testNote: () => guard(() => bakeNote(selectedPage, { x: 90, y: 90 }, 'Test-Notiz'))
+      testNote: (text, style) => guard(() => bakeNoteMulti(selectedPage, { x: 90, y: 90 },
+        text || 'Test-Notiz', Object.assign({ sizePt: 14, color: '#d92620', family: 'standard' }, style || {})))
     };
   }
 

@@ -64,3 +64,14 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] Befehlspalette (Strg+Shift+P) mit unscharfer Suche über alle Aktionen
 - [x] 27 neue Tests in `src/lib/tools.js` (Summe 68), App-Pfad objektiv per
       Datei-Round-Trip verifiziert, Palette per Screenshot
+
+## Welle 7 — PDF komfortabel beschriften  ✅ FERTIG (test-driven)
+- [x] Text ins PDF schreiben mit wählbarer Größe, Farbe und Schriftart
+      (Standard/Serif/Mono) — Stil-Leiste bei aktivem Notiz-Werkzeug
+- [x] On-Page-Editor: auf die Seite klicken -> schwebende, verschiebbare Tipp-Box,
+      mehrzeilig, Setzen per Button oder Strg+Enter, Abbrechen per Esc
+- [x] Rückgängig (Undo-Stack, max 20) für Notiz/Zeichnung/Markierung
+- [x] 10 neue Tests in `src/lib/pdftext.js` (Farbe-Parsing, Schrift-Mapping,
+      mehrzeilige Platzierung) — Summe 78
+- [x] Verifiziert: gestylter mehrzeiliger Text gebacken, Undo entfernt ihn,
+      On-Page-Editor-UI per Screenshot (alles am echten PDF)
