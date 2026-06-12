@@ -236,6 +236,9 @@ try { autoUpdater = require('electron-updater').autoUpdater; } catch (e) { /* op
 ipcMain.handle('app:checkUpdate', async () => {
   if (!autoUpdater) return { ok: false, error: 'electron-updater nicht verfügbar' };
   if (!app.isPackaged) return { ok: true, status: 'dev', current: app.getVersion() };
+  if (!isUpdateConfigured()) {
+    return { ok: false, status: 'unconfigured', current: app.getVersion(), error: 'Es ist noch kein GitHub-Repo hinterlegt (package.json -> build.publish).' };
+  }
   try {
     autoUpdater.autoDownload = false;
     const res = await autoUpdater.checkForUpdates();
@@ -258,14 +261,23 @@ ipcMain.handle('app:downloadUpdate', async () => {
   }
 });
 
+// Ist ein echtes Release-Repo hinterlegt (nicht der Platzhalter)?
+function isUpdateConfigured() {
+  try {
+    const yml = fs.readFileSync(path.join(process.resourcesPath, 'app-update.yml'), 'utf8');
+    return !/DEIN-GITHUB-NAME/.test(yml);
+  } catch (e) { return false; }
+}
+
 function setupAutoUpdate() {
   if (!autoUpdater || !app.isPackaged) return;
+  try { autoUpdater.logger = null; } catch (e) { /* still */ }
   autoUpdater.autoDownload = false;
   autoUpdater.on('update-available', (info) => {
     if (mainWindow) mainWindow.webContents.send('update-available', info && info.version);
   });
-  autoUpdater.on('error', () => { /* still: kein Update-Server konfiguriert o.ae. */ });
-  autoUpdater.checkForUpdates().catch(() => {});
+  autoUpdater.on('error', () => { /* still: noch kein Release-Server o.ae. */ });
+  if (isUpdateConfigured()) autoUpdater.checkForUpdates().catch(() => {});
 }
 
 // Code formatieren (Prettier laeuft im Hauptprozess)

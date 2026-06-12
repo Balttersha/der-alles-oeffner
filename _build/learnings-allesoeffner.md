@@ -1,5 +1,38 @@
 # Learnings — AllesOeffner (Universal-Datei-Editor, Electron)
 
+## Session 3 — 2026-06-12 (Restliche Features, test-driven mit superpowers)
+
+superpowers installiert (manuell: skills/ nach ~/.claude/skills kopiert, da `/plugin`
+in dieser Umgebung fehlt) und den TDD-Skill genutzt. Restliche Features gebaut: Excel-
+Filter, PDF-Zeichnen/Notizen/Formulare, Excel-Zellformat (exceljs), XML-Format, Auto-
+Update. Suite von 27 auf 41 Tests gewachsen.
+
+### L12 — Fuer „ueberlebt X das Speichern/Laden?" den Round-Trip-Test ZUERST schreiben (GLOBAL)
+**Erkenntnis:** SheetJS-CE kann Zellstile nicht schreiben (Pro-Feature). Statt das
+spaet zu merken, habe ich den Round-Trip-Test (`writeXlsx`+`readXlsx`, Fett/Farbe/
+Fuellung asserten) ZUERST geschrieben und damit gleich die richtige Bibliothek
+(exceljs) als Vertrag festgenagelt. Der Test ist die Spezifikation UND der Beweis,
+dass die Lib es kann.
+**Globales Prinzip:** Bei jedem Persistenz-/Konvertierungs-Feature (Format ueberlebt
+Save, Export-Import, Encoding) ist der erste Schritt ein Round-Trip-Test mit der
+KONKRETEN Lib — er deckt Lib-Grenzen sofort auf und verhindert, dass man UI baut, die
+am Ende nichts speichert. **Arbeitsweg:** 1) Round-Trip-Test (schreiben->lesen->
+assert) gegen die Ziel-Lib, RED. 2) Lib waehlen/wechseln bis GREEN. 3) erst dann
+Haupt-IO + UI verdrahten. 4) End-to-End in der App (setzen->speichern->neu oeffnen).
+**Integration-Target:** CLAUDE.md Regel 2 (Test-Disziplin). **Status:** notiert.
+
+### L13 — Interaktive Features am testbaren Kern aufhaengen (Arbeitsweg)
+**Erkenntnis:** PDF-Zeichnen/Notizen sind grossteils Maus-UI (schwer testbar) — aber
+der fehleranfaellige Kern ist die Koordinaten-Mathematik (Canvas<->PDF, Y-Spiegelung,
+Skalierung). Diese in `pdfutil.js` ausgelagert und TDD (canvasToPdf/rectToPdf/
+pathToPdf); die Interaktion nur visuell verifiziert.
+**Globales Prinzip:** Bei interaktiven/grafischen Features die reine Berechnung
+herausziehen und test-driven bauen; Maus/Render visuell pruefen. Nicht versuchen, die
+Maus-Mechanik zu unit-testen — die Mathematik testen, die sie traegt. (vgl. L11)
+**Status:** notiert.
+
+---
+
 ## Session 2 — 2026-06-12 (Vollausbau: 5 Wellen + Installer)
 
 Ausbau in 5 Wellen: Editor-Komfort/Themes, mehr Dateitypen (CSV-Raster, JSON-Baum,
