@@ -23,6 +23,9 @@ const TEXT_EXTS = new Set([
   'gitignore', 'editorconfig', 'gradle', 'properties', 'dockerfile'
 ]);
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg']);
+const AUDIO_EXTS = new Set(['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac']);
+const VIDEO_EXTS = new Set(['mp4', 'webm', 'ogv', 'mov', 'm4v']);
+const ARCHIVE_EXTS = new Set(['zip', 'jar', 'epub']);
 
 function extOf(p) {
   const base = path.basename(p).toLowerCase();
@@ -45,6 +48,69 @@ function looksBinary(buffer) {
     if (buffer[i] === 0) return true;
   }
   return false;
+}
+
+function mimeForMedia(ext) {
+  const map = {
+    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg',
+    m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
+    mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mov: 'video/quicktime', m4v: 'video/mp4'
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+// RTF grob zu Text (entfernt Steuerworte und Gruppen).
+function rtfToText(rtf) {
+  let s = rtf.replace(/\\par[d]?/g, '\n').replace(/\\tab/g, '\t');
+  s = s.replace(/\\'[0-9a-fA-F]{2}/g, ' ');
+  s = s.replace(/\\[a-zA-Z]+-?\d* ?/g, '');
+  s = s.replace(/[{}]/g, '');
+  return s.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// XML-Tags entfernen; bestimmte Tags werden zu Zeilenumbruechen.
+function xmlToText(xml, breakTags) {
+  let s = xml;
+  (breakTags || []).forEach((t) => { s = s.replace(new RegExp('</' + t + '>', 'g'), '\n'); });
+  s = s.replace(/<[^>]+>/g, '');
+  s = s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  return s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function odtToText(buffer) {
+  const JSZip = require('jszip');
+  const zip = await JSZip.loadAsync(buffer);
+  const f = zip.file('content.xml');
+  if (!f) return '(kein Textinhalt gefunden)';
+  const xml = await f.async('string');
+  return xmlToText(xml, ['text:p', 'text:h', 'table:table-row']) || '(kein Textinhalt gefunden)';
+}
+
+async function pptxToText(buffer) {
+  const JSZip = require('jszip');
+  const zip = await JSZip.loadAsync(buffer);
+  const slides = Object.keys(zip.files)
+    .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+    .sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
+  const parts = [];
+  for (let i = 0; i < slides.length; i++) {
+    const xml = await zip.file(slides[i]).async('string');
+    const texts = (xml.match(/<a:t>([\s\S]*?)<\/a:t>/g) || []).map((m) => m.replace(/<\/?a:t>/g, ''));
+    parts.push(`=== Folie ${i + 1} ===\n` + texts.join('\n'));
+  }
+  return parts.join('\n\n') || '(keine Textinhalte gefunden)';
+}
+
+async function listArchive(buffer) {
+  const JSZip = require('jszip');
+  const zip = await JSZip.loadAsync(buffer);
+  const entries = [];
+  zip.forEach((relPath, file) => {
+    if (!file.dir) {
+      entries.push({ name: relPath, size: (file._data && file._data.uncompressedSize) || 0 });
+    }
+  });
+  return entries.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ----------------------------------------------------------------------------
@@ -82,10 +148,53 @@ async function readFile(filePath) {
       return { kind: 'image', dataUrl: `data:${mimeForImage(ext)};base64,${buf.toString('base64')}` };
     }
 
-    // Text / Code (inkl. svg als Quelltext, csv als Text)
+    if (ext === 'csv' || ext === 'tsv') {
+      const XLSX = require('xlsx');
+      const wb = XLSX.readFile(filePath, { raw: false });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: true });
+      return {
+        kind: 'csv',
+        sheets: [{ name: path.basename(filePath), data: data.length ? data : [['']] }],
+        delimiter: ext === 'tsv' ? '\t' : ','
+      };
+    }
+
+    if (AUDIO_EXTS.has(ext) || VIDEO_EXTS.has(ext)) {
+      const buf = fs.readFileSync(filePath);
+      return {
+        kind: 'media',
+        mediaType: AUDIO_EXTS.has(ext) ? 'audio' : 'video',
+        dataUrl: `data:${mimeForMedia(ext)};base64,${buf.toString('base64')}`
+      };
+    }
+
+    if (ARCHIVE_EXTS.has(ext)) {
+      const buf = fs.readFileSync(filePath);
+      return { kind: 'zip', entries: await listArchive(buf) };
+    }
+
+    if (ext === 'rtf') {
+      const raw = fs.readFileSync(filePath, 'latin1');
+      return { kind: 'text', text: rtfToText(raw), language: null, readOnly: true, note: 'RTF als Text (schreibgeschützt)' };
+    }
+
+    if (ext === 'odt' || ext === 'ods') {
+      const buf = fs.readFileSync(filePath);
+      return { kind: 'text', text: await odtToText(buf), language: null, readOnly: true, note: 'OpenDocument als Text (schreibgeschützt)' };
+    }
+
+    if (ext === 'pptx') {
+      const buf = fs.readFileSync(filePath);
+      return { kind: 'text', text: await pptxToText(buf), language: null, readOnly: true, note: 'PowerPoint-Text (schreibgeschützt)' };
+    }
+
+    // Text / Code (inkl. svg als Quelltext)
     const buf = fs.readFileSync(filePath);
     if (!TEXT_EXTS.has(ext) && looksBinary(buf)) {
-      return { kind: 'unknown', error: `Dateityp ".${ext}" wird noch nicht unterstuetzt (binaere Datei).` };
+      const MAX = 256 * 1024;
+      const slice = buf.subarray(0, MAX);
+      return { kind: 'hex', base64: slice.toString('base64'), size: buf.length, truncated: buf.length > MAX };
     }
     return { kind: 'text', text: buf.toString('utf8'), language: ext };
   } catch (err) {
@@ -131,7 +240,15 @@ async function writeFile(args) {
       return { ok: true };
     }
 
-    return { ok: false, error: 'Dieser Dateityp ist schreibgeschuetzt (nur Ansicht).' };
+    if (kind === 'csv') {
+      const XLSX = require('xlsx');
+      const ws = XLSX.utils.aoa_to_sheet((args.sheets && args.sheets[0] && args.sheets[0].data) || [['']]);
+      const csv = XLSX.utils.sheet_to_csv(ws, { FS: args.delimiter === '\t' ? '\t' : ',' });
+      fs.writeFileSync(filePath, csv, 'utf8');
+      return { ok: true };
+    }
+
+    return { ok: false, error: 'Dieser Dateityp ist schreibgeschützt (nur Ansicht).' };
   } catch (err) {
     return { ok: false, error: err.message };
   }
@@ -146,11 +263,13 @@ ipcMain.handle('dialog:open', async () => {
     title: 'Datei öffnen',
     properties: ['openFile', 'multiSelections'],
     filters: [
-      { name: 'Alle unterstuetzten', extensions: ['txt', 'md', 'json', 'js', 'ts', 'html', 'css', 'xml', 'csv', 'yml', 'yaml', 'py', 'docx', 'xlsx', 'xls', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] },
-      { name: 'Office', extensions: ['docx', 'xlsx', 'xls'] },
+      { name: 'Alle unterstuetzten', extensions: ['txt', 'md', 'json', 'js', 'ts', 'html', 'css', 'xml', 'csv', 'tsv', 'yml', 'yaml', 'py', 'docx', 'xlsx', 'xls', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'rtf', 'odt', 'ods', 'pptx', 'zip', 'epub', 'mp3', 'wav', 'mp4', 'webm'] },
+      { name: 'Office & Dokumente', extensions: ['docx', 'xlsx', 'xls', 'pptx', 'odt', 'ods', 'rtf'] },
       { name: 'PDF', extensions: ['pdf'] },
-      { name: 'Text & Code', extensions: ['txt', 'md', 'json', 'js', 'ts', 'html', 'css', 'xml', 'csv', 'yml', 'yaml', 'py', 'java', 'c', 'cpp', 'cs', 'go', 'rs', 'php', 'sql', 'sh'] },
+      { name: 'Text & Code', extensions: ['txt', 'md', 'json', 'js', 'ts', 'html', 'css', 'xml', 'csv', 'tsv', 'yml', 'yaml', 'py', 'java', 'c', 'cpp', 'cs', 'go', 'rs', 'php', 'sql', 'sh'] },
       { name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'] },
+      { name: 'Audio & Video', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'mp4', 'webm', 'mov', 'm4v'] },
+      { name: 'Archive', extensions: ['zip', 'jar', 'epub'] },
       { name: 'Alle Dateien', extensions: ['*'] }
     ]
   });
@@ -170,6 +289,38 @@ ipcMain.handle('dialog:save', async (_e, opts = {}) => {
 
 ipcMain.handle('file:read', async (_e, filePath) => readFile(filePath));
 ipcMain.handle('file:write', async (_e, args) => writeFile(args));
+
+// Code formatieren (Prettier laeuft im Hauptprozess)
+ipcMain.handle('code:format', async (_e, { text, parser }) => {
+  try {
+    const prettier = require('prettier');
+    const out = await prettier.format(text, {
+      parser, printWidth: 100, tabWidth: 2, semi: true, singleQuote: true
+    });
+    return { ok: true, text: out };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+// Einzelnen Archiv-Eintrag in eine temporaere Datei entpacken und Pfad zurueckgeben
+ipcMain.handle('zip:extract', async (_e, { zipPath, entryName }) => {
+  try {
+    const JSZip = require('jszip');
+    const os = require('os');
+    const buf = fs.readFileSync(zipPath);
+    const zip = await JSZip.loadAsync(buf);
+    const file = zip.file(entryName);
+    if (!file) return { ok: false, error: 'Eintrag nicht gefunden' };
+    const data = await file.async('nodebuffer');
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dao-zip-'));
+    const outPath = path.join(outDir, path.basename(entryName));
+    fs.writeFileSync(outPath, data);
+    return { ok: true, path: outPath };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
 
 // ----------------------------------------------------------------------------
 // Menue
@@ -213,7 +364,9 @@ function buildMenu() {
         { role: 'selectAll', label: 'Alles auswaehlen' },
         { type: 'separator' },
         { label: 'Suchen...', accelerator: 'CmdOrCtrl+F', click: send('find') },
-        { label: 'Ersetzen...', accelerator: 'CmdOrCtrl+H', click: send('replace') }
+        { label: 'Ersetzen...', accelerator: 'CmdOrCtrl+H', click: send('replace') },
+        { type: 'separator' },
+        { label: 'Code formatieren', accelerator: 'CmdOrCtrl+Alt+F', click: send('format') }
       ]
     },
     {
@@ -328,6 +481,8 @@ function createWindow() {
   // Versteckter Screenshot-Modus fuer die interne Verifikation.
   // Nur aktiv, wenn AO_CAPTURE gesetzt ist - im Normalbetrieb passiert hier nichts.
   if (process.env.AO_CAPTURE) {
+    mainWindow.webContents.on('console-message', (_e, _lvl, message) => console.log('RENDERER:', message));
+    mainWindow.webContents.on('render-process-gone', (_e, d) => console.log('RENDER-GONE:', JSON.stringify(d)));
     mainWindow.webContents.on('did-finish-load', async () => {
       try {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -345,7 +500,9 @@ function createWindow() {
           await wait(500);
         }
         const img = await mainWindow.webContents.capturePage();
-        fs.writeFileSync(process.env.AO_CAPTURE, img.toPNG());
+        const png = img.toPNG();
+        console.log('CAPTURE-SIZE:', png.length);
+        fs.writeFileSync(process.env.AO_CAPTURE, png);
       } catch (e) {
         console.error('Capture-Fehler:', e.message);
       } finally {

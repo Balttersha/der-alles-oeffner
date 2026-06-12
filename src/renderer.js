@@ -56,8 +56,9 @@
   function setStatus(msg) { els.statusText.textContent = msg; }
 
   const KIND_LABEL = {
-    text: 'Text / Code', docx: 'Word-Dokument', xlsx: 'Excel-Tabelle',
-    pdf: 'PDF (Ansicht)', image: 'Bild (Ansicht)'
+    text: 'Text / Code', docx: 'Word-Dokument', xlsx: 'Excel-Tabelle', csv: 'CSV-Tabelle',
+    pdf: 'PDF (Ansicht)', image: 'Bild (Ansicht)', media: 'Medien (Ansicht)',
+    zip: 'Archiv (Ansicht)', hex: 'Hex (Ansicht)'
   };
 
   // Endung -> CodeMirror-Modus
@@ -77,6 +78,44 @@
       sql: 'sql', php: 'php', go: 'go', rs: 'rust', rb: 'ruby'
     };
     return map[ext] || null;
+  }
+
+  // Endung -> Prettier-Parser (fuer "Code formatieren")
+  function prettierParser(ext) {
+    const m = {
+      js: 'babel', mjs: 'babel', cjs: 'babel', jsx: 'babel', ts: 'typescript', tsx: 'typescript',
+      json: 'json', jsonc: 'json', html: 'html', htm: 'html',
+      css: 'css', scss: 'scss', less: 'less', md: 'markdown', markdown: 'markdown',
+      yml: 'yaml', yaml: 'yaml'
+    };
+    return m[ext] || null;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // JSON-Wert rekursiv als aufklappbaren Baum (details/summary)
+  function jsonTreeNode(key, value) {
+    const keyHtml = key !== null ? `<span class="jt-key">${escapeHtml(key)}</span>: ` : '';
+    if (value !== null && typeof value === 'object') {
+      const isArr = Array.isArray(value);
+      const det = document.createElement('details');
+      det.open = true;
+      const sum = document.createElement('summary');
+      sum.innerHTML = keyHtml + `<span class="jt-type">${isArr ? 'Array [' + value.length + ']' : 'Object {' + Object.keys(value).length + '}'}</span>`;
+      det.appendChild(sum);
+      const body = document.createElement('div');
+      body.className = 'jt-children';
+      Object.keys(value).forEach((k) => body.appendChild(jsonTreeNode(k, value[k])));
+      det.appendChild(body);
+      return det;
+    }
+    const row = document.createElement('div');
+    row.className = 'jt-leaf';
+    const t = value === null ? 'null' : typeof value;
+    row.innerHTML = keyHtml + `<span class="jt-val jt-${t}">${escapeHtml(JSON.stringify(value))}</span>`;
+    return row;
   }
 
   // ---------------------------------------------------------------------------
@@ -201,7 +240,9 @@
     const ro = tab ? tab.readOnly : true;
     els.btnSave.disabled = !tab || ro;
     els.btnSaveAs.disabled = !tab || ro;
-    els.btnPreview.hidden = !(tab && tab.isMarkdown);
+    const hasPreview = tab && (tab.isMarkdown || tab.isJson);
+    els.btnPreview.hidden = !hasPreview;
+    if (hasPreview) els.btnPreview.textContent = tab.isJson ? 'Baum' : 'Vorschau';
     els.statusKind.textContent = tab ? (KIND_LABEL[tab.kind] || '') + (ro ? '  ·  schreibgeschützt' : '') : '';
     updateStats();
   }
@@ -266,8 +307,12 @@
       case 'text': buildText(tab, pane, data); break;
       case 'docx': buildDocx(tab, pane, data); break;
       case 'xlsx': buildXlsx(tab, pane, data); break;
+      case 'csv': buildXlsx(tab, pane, data, { csv: true, delimiter: data.delimiter }); break;
       case 'pdf': buildPdf(tab, pane, data); break;
       case 'image': buildImage(tab, pane, data); break;
+      case 'media': buildMedia(tab, pane, data); break;
+      case 'zip': buildZip(tab, pane, data); break;
+      case 'hex': buildHex(tab, pane, data); break;
       default: buildText(tab, pane, { kind: 'text', text: data.text || '', language: extname(filePath) });
     }
 
@@ -304,6 +349,7 @@
     const ext = data.language || extname(tab.path);
     const mode = modeForExt(ext);
     const isMd = ext === 'md' || ext === 'markdown';
+    const isJson = ext === 'json' || ext === 'jsonc';
 
     const cm = CodeMirror(host, {
       value: data.text || '',
@@ -314,6 +360,7 @@
       autoCloseBrackets: true,
       matchBrackets: true,
       styleActiveLine: true,
+      readOnly: !!data.readOnly,
       tabSize: 2,
       indentUnit: 2
     });
@@ -326,22 +373,34 @@
     });
 
     function renderPreview() {
-      if (window.marked) {
+      if (isJson) {
+        preview.innerHTML = '';
+        try {
+          preview.appendChild(jsonTreeNode(null, JSON.parse(cm.getValue())));
+        } catch (e) {
+          preview.innerHTML = '<div class="jt-error">Kein gültiges JSON: ' + escapeHtml(e.message) + '</div>';
+        }
+      } else if (window.marked) {
         preview.innerHTML = marked.parse(cm.getValue());
       }
     }
 
     tab.cm = cm;
+    tab.readOnly = !!data.readOnly;
+    tab.note = data.note || '';
+    tab.formatExt = ext;
     tab.isMarkdown = isMd;
+    tab.isJson = isJson;
     tab.previewOn = false;
     tab.renderPreview = renderPreview;
     tab.togglePreview = () => {
       tab.previewOn = !tab.previewOn;
       pane.classList.toggle('split', tab.previewOn);
+      preview.classList.toggle('json-tree', isJson && tab.previewOn);
       if (tab.previewOn) renderPreview();
       setTimeout(() => cm.refresh(), 30);
     };
-    tab.onActivate = () => cm.refresh();
+    tab.onActivate = () => { cm.refresh(); if (tab.note) setStatus(tab.note); };
     tab.getPayload = () => ({ kind: 'text', text: cm.getValue() });
 
     setTimeout(() => cm.refresh(), 40);
@@ -410,7 +469,10 @@
     return s;
   }
 
-  function buildXlsx(tab, pane, data) {
+  function buildXlsx(tab, pane, data, opts) {
+    opts = opts || {};
+    tab.isCsv = !!opts.csv;
+    tab.delimiter = opts.delimiter || ',';
     tab.sheets = (data.sheets && data.sheets.length ? data.sheets : [{ name: 'Tabelle1', data: [['']] }])
       .map((s) => ({ name: s.name, data: s.data && s.data.length ? s.data.map((r) => r.slice()) : [['']] }));
     tab.activeSheet = 0;
@@ -508,9 +570,12 @@
       return b;
     }
 
+    if (tab.isCsv) sheetBar.style.display = 'none';
     renderSheetBar();
     renderGrid();
-    tab.getPayload = () => ({ kind: 'xlsx', sheets: tab.sheets.map((s) => ({ name: s.name, data: s.data })) });
+    tab.getPayload = () => (tab.isCsv
+      ? { kind: 'csv', delimiter: tab.delimiter, sheets: [{ name: tab.sheets[0].name, data: tab.sheets[0].data }] }
+      : { kind: 'xlsx', sheets: tab.sheets.map((s) => ({ name: s.name, data: s.data })) });
   }
 
   // ---------------------------------------------------------------------------
@@ -602,6 +667,86 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Ansicht: Audio / Video
+  // ---------------------------------------------------------------------------
+
+  function buildMedia(tab, pane, data) {
+    tab.readOnly = true;
+    const wrap = document.createElement('div');
+    wrap.className = 'media-pane';
+    const el = document.createElement(data.mediaType === 'video' ? 'video' : 'audio');
+    el.src = data.dataUrl;
+    el.controls = true;
+    if (data.mediaType === 'audio') el.style.width = '70%';
+    wrap.appendChild(el);
+    pane.appendChild(wrap);
+    tab.getPayload = () => null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ansicht: Archiv (ZIP / EPUB / JAR)
+  // ---------------------------------------------------------------------------
+
+  function buildZip(tab, pane, data) {
+    tab.readOnly = true;
+    const bar = document.createElement('div');
+    bar.className = 'pdf-toolbar';
+    bar.innerHTML = `<span>${data.entries.length} Eintrag(e) · Doppelklick öffnet einen Eintrag</span>`;
+    const list = document.createElement('div');
+    list.className = 'zip-list';
+
+    data.entries.forEach((entry) => {
+      const row = document.createElement('div');
+      row.className = 'zip-row';
+      const kb = entry.size ? (entry.size / 1024).toFixed(1) + ' KB' : '';
+      row.innerHTML = `<span class="zip-name">${escapeHtml(entry.name)}</span><span class="zip-size">${kb}</span>`;
+      row.title = 'Doppelklick: öffnen';
+      row.addEventListener('dblclick', async () => {
+        setStatus('Entpacke ' + basename(entry.name) + ' ...');
+        const res = await window.api.zipExtract({ zipPath: tab.path, entryName: entry.name });
+        if (res && res.ok) openPath(res.path);
+        else setStatus('Konnte Eintrag nicht öffnen: ' + (res && res.error));
+      });
+      list.appendChild(row);
+    });
+
+    pane.appendChild(bar);
+    pane.appendChild(list);
+    tab.getPayload = () => null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ansicht: Hex (Binärdateien)
+  // ---------------------------------------------------------------------------
+
+  function buildHex(tab, pane, data) {
+    tab.readOnly = true;
+    const bar = document.createElement('div');
+    bar.className = 'pdf-toolbar';
+    const kb = (data.size / 1024).toFixed(1);
+    bar.innerHTML = `<span>Binärdatei · ${kb} KB${data.truncated ? ' (erste 256 KB)' : ''}</span>`;
+
+    const raw = atob(data.base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+
+    const lines = [];
+    for (let off = 0; off < bytes.length; off += 16) {
+      const slice = bytes.subarray(off, off + 16);
+      const hex = Array.from(slice).map((b) => b.toString(16).padStart(2, '0')).join(' ');
+      const ascii = Array.from(slice).map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : '.')).join('');
+      lines.push(off.toString(16).padStart(8, '0') + '  ' + hex.padEnd(48, ' ') + '  ' + ascii);
+    }
+    const pre = document.createElement('pre');
+    pre.className = 'hex-view';
+    pre.textContent = lines.join('\n');
+
+    pane.appendChild(bar);
+    pane.appendChild(pre);
+    tab.getPayload = () => null;
+  }
+
+  // ---------------------------------------------------------------------------
   // Speichern
   // ---------------------------------------------------------------------------
 
@@ -609,6 +754,7 @@
     switch (kind) {
       case 'docx': return [{ name: 'Word-Dokument', extensions: ['docx'] }];
       case 'xlsx': return [{ name: 'Excel-Tabelle', extensions: ['xlsx'] }];
+      case 'csv': return [{ name: 'CSV-Datei', extensions: ['csv'] }, { name: 'TSV-Datei', extensions: ['tsv'] }];
       case 'text': {
         const ext = extname(path) || 'txt';
         return [{ name: 'Aktueller Typ', extensions: [ext] }, { name: 'Textdatei', extensions: ['txt'] }, { name: 'Alle Dateien', extensions: ['*'] }];
@@ -743,6 +889,23 @@
   function toggleCheatsheet() { els.cheatsheet.hidden = !els.cheatsheet.hidden; }
   function togglePreview() { const t = current(); if (t && t.togglePreview) t.togglePreview(); }
 
+  async function formatActive() {
+    const tab = current();
+    if (!tab || !tab.cm || tab.readOnly) return;
+    const parser = prettierParser(tab.formatExt);
+    if (!parser) { setStatus('Formatieren für diesen Dateityp nicht möglich'); return; }
+    setStatus('Formatiere ...');
+    const res = await window.api.formatCode({ text: tab.cm.getValue(), parser });
+    if (res && res.ok) {
+      const cur = tab.cm.getCursor();
+      tab.cm.setValue(res.text);
+      tab.cm.setCursor(cur);
+      setStatus('Formatiert ✓');
+    } else {
+      setStatus('Formatieren fehlgeschlagen: ' + (res && res.error ? res.error : 'unbekannt'));
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Verdrahtung
   // ---------------------------------------------------------------------------
@@ -765,7 +928,7 @@
       open: openDialog, new: newDoc, save: saveActive, saveAs: saveAsActive,
       close: () => state.activeId && closeTab(state.activeId),
       reopen: reopenClosed, find: doFind, replace: doReplace, print: doPrint,
-      zen: toggleZen, cheatsheet: toggleCheatsheet, toggleTheme
+      format: formatActive, zen: toggleZen, cheatsheet: toggleCheatsheet, toggleTheme
     };
     if (map[action]) map[action]();
   });
@@ -811,6 +974,7 @@
     setCM: (v) => { const t = current(); if (t && t.cm) t.cm.setValue(v); },
     getCM: () => { const t = current(); return t && t.cm ? t.cm.getValue() : null; },
     setCell: (r, c, v) => { const t = current(); if (t && t.sheets) t.sheets[t.activeSheet].data[r][c] = v; },
-    setTheme, setAccent, cheatsheet: toggleCheatsheet, zen: toggleZen, tabCount: () => state.tabs.length
+    setTheme, setAccent, cheatsheet: toggleCheatsheet, zen: toggleZen, tabCount: () => state.tabs.length,
+    format: formatActive, preview2: togglePreview, kind: () => { const t = current(); return t ? t.kind : null; }
   };
 })();

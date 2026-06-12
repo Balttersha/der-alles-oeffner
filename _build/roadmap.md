@@ -14,16 +14,16 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] Mehrere Themes (hell/dunkel/mitternacht/kontrast) + 5 Akzentfarben
 - [x] Zoom pro Ansicht (Strg +/−/0, über Menü-Rollen)
 
-## Welle 2 — Mehr Dateitypen
-- [ ] CSV als echtes Tabellen-Raster
-- [ ] JSON/XML formatieren + Baum-Ansicht
-- [ ] Code formatieren (Prettier) für JSON/JS/HTML/CSS
-- [ ] Hex-Viewer für Binärdateien
-- [ ] Audio/Video-Player
-- [ ] ZIP/Archive: Inhalt anzeigen, Einträge öffnen
-- [ ] RTF / ODT / ODS (soweit machbar)
-- [ ] EPUB-Ansicht
-- [ ] PowerPoint (.pptx) Vorschau
+## Welle 2 — Mehr Dateitypen  ✅ FERTIG
+- [x] CSV als echtes Tabellen-Raster (speichert als CSV/TSV)
+- [x] JSON-Baum-Ansicht (aufklappbar) — XML-Format offen (Prettier-Plugin nötig)
+- [x] Code formatieren (Prettier) für JS/TS/JSON/HTML/CSS/SCSS/MD/YAML
+- [x] Hex-Viewer für Binärdateien (erste 256 KB)
+- [x] Audio/Video-Player
+- [x] ZIP/Archive: Inhalt anzeigen, Einträge per Doppelklick öffnen
+- [x] RTF / ODT / ODS als Text (schreibgeschützt)
+- [x] EPUB-Ansicht (über Archiv-Browser)
+- [x] PowerPoint (.pptx) Text-Vorschau (schreibgeschützt)
 
 ## Welle 3 — PDF ausbauen
 - [ ] Seiten-Miniaturen-Leiste

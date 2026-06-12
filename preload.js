@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
   saveDialog: (opts) => ipcRenderer.invoke('dialog:save', opts),
   readFile: (filePath) => ipcRenderer.invoke('file:read', filePath),
   writeFile: (args) => ipcRenderer.invoke('file:write', args),
+  formatCode: (args) => ipcRenderer.invoke('code:format', args),
+  zipExtract: (args) => ipcRenderer.invoke('zip:extract', args),
   // Liefert den echten Dateipfad einer per Drag-and-Drop fallengelassenen Datei.
   getPathForFile: (file) => {
     try { return webUtils.getPathForFile(file); } catch (e) { return null; }
