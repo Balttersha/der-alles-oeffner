@@ -688,6 +688,15 @@
   updateToolbar();
   setStatus('Bereit');
 
-  // Debug-Hook nur fuer die interne Verifikation (Screenshots).
-  window.__test = { open: openPath, preview: togglePreview, newDoc };
+  // Debug-Hook nur fuer die interne Verifikation (Screenshots + Save-Test).
+  window.__test = {
+    open: openPath,
+    preview: togglePreview,
+    newDoc,
+    current: () => current(),
+    saveTo: (p) => writeTab(current(), p),
+    setCM: (v) => { const t = current(); if (t && t.cm) t.cm.setValue(v); },
+    getCM: () => { const t = current(); return t && t.cm ? t.cm.getValue() : null; },
+    setCell: (r, c, v) => { const t = current(); if (t && t.sheets) t.sheets[t.activeSheet].data[r][c] = v; }
+  };
 })();

@@ -1,6 +1,6 @@
 node_modules/
 dist/
-_build/
+_build/screens/
 _testdateien/
 *.log
 .DS_Store

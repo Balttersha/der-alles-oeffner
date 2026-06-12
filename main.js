@@ -254,6 +254,46 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
   mainWindow.on('closed', () => { mainWindow = null; });
 
+  // End-to-End-Speicher-Test: oeffnet Dateien, aendert sie im UI-Modell,
+  // speichert ueber den ECHTEN Pfad (Renderer -> preload -> IPC -> writeFile)
+  // und liest sie zurueck. Nur aktiv, wenn AO_SAVETEST gesetzt ist.
+  if (process.env.AO_SAVETEST) {
+    mainWindow.webContents.on('did-finish-load', async () => {
+      const exec = (code) => mainWindow.webContents.executeJavaScript(code);
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const T = process.env.AO_SAVETEST;
+      const j = JSON.stringify;
+      const results = [];
+      try {
+        // TEXT
+        await exec(`window.__test.open(${j(path.join(T, 'beispiel.md'))})`); await wait(800);
+        await exec('window.__test.setCM(window.__test.getCM() + "\\nMARKER-12345")');
+        await exec(`window.__test.saveTo(${j(path.join(T, '_out.md'))})`); await wait(400);
+        results.push(['text', fs.readFileSync(path.join(T, '_out.md'), 'utf8').includes('MARKER-12345')]);
+
+        // XLSX
+        await exec(`window.__test.open(${j(path.join(T, 'tabelle.xlsx'))})`); await wait(800);
+        await exec("window.__test.setCell(1,0,'GEAENDERT-XYZ')");
+        await exec(`window.__test.saveTo(${j(path.join(T, '_out.xlsx'))})`); await wait(500);
+        const XLSX = require('xlsx');
+        const wb = XLSX.readFile(path.join(T, '_out.xlsx'));
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+        results.push(['xlsx', aoa[1][0] === 'GEAENDERT-XYZ']);
+
+        // DOCX
+        await exec(`window.__test.open(${j(path.join(T, 'bericht.docx'))})`); await wait(800);
+        await exec(`window.__test.saveTo(${j(path.join(T, '_out.docx'))})`); await wait(700);
+        const mammoth = require('mammoth');
+        const r = await mammoth.convertToHtml({ path: path.join(T, '_out.docx') });
+        results.push(['docx', /Testbericht/.test(r.value) && /Punkt A/.test(r.value)]);
+      } catch (e) {
+        results.push(['ERROR', e.message]);
+      }
+      console.log('SAVETEST_RESULT ' + JSON.stringify(results));
+      app.quit();
+    });
+  }
+
   // Versteckter Screenshot-Modus fuer die interne Verifikation.
   // Nur aktiv, wenn AO_CAPTURE gesetzt ist - im Normalbetrieb passiert hier nichts.
   if (process.env.AO_CAPTURE) {
