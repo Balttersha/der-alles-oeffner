@@ -1,7 +1,7 @@
 {
-  "name": "alles-oeffner",
+  "name": "der-alles-oeffner",
   "version": "0.1.0",
-  "description": "Universal-Datei-Editor - Text, Code, Office (Word/Excel), PDF-Ansicht",
+  "description": "Der alles Öffner - Universal-Datei-Editor fuer Text, Code, Office (Word/Excel) und PDF",
   "main": "main.js",
   "author": "Kevin",
   "license": "MIT",
@@ -22,8 +22,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.kevin.allesoeffner",
-    "productName": "AllesOeffner",
+    "appId": "com.kevin.derallesoeffner",
+    "productName": "Der alles Öffner",
     "files": [
       "main.js",
       "preload.js",

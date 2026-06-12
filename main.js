@@ -143,7 +143,7 @@ async function writeFile(args) {
 
 ipcMain.handle('dialog:open', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
-    title: 'Datei oeffnen',
+    title: 'Datei öffnen',
     properties: ['openFile', 'multiSelections'],
     filters: [
       { name: 'Alle unterstuetzten', extensions: ['txt', 'md', 'json', 'js', 'ts', 'html', 'css', 'xml', 'csv', 'yml', 'yaml', 'py', 'docx', 'xlsx', 'xls', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] },
@@ -188,7 +188,7 @@ function buildMenu() {
       label: 'Datei',
       submenu: [
         { label: 'Neu', accelerator: 'CmdOrCtrl+N', click: send('new') },
-        { label: 'Oeffnen...', accelerator: 'CmdOrCtrl+O', click: send('open') },
+        { label: 'Öffnen...', accelerator: 'CmdOrCtrl+O', click: send('open') },
         { type: 'separator' },
         { label: 'Speichern', accelerator: 'CmdOrCtrl+S', click: send('save') },
         { label: 'Speichern unter...', accelerator: 'CmdOrCtrl+Shift+S', click: send('saveAs') },
@@ -242,7 +242,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 480,
     backgroundColor: '#15171c',
-    title: 'AllesOeffner',
+    title: 'Der alles Öffner',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

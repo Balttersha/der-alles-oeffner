@@ -162,13 +162,13 @@
     const existing = state.tabs.find((t) => t.path === filePath);
     if (existing) { activate(existing.id); return; }
 
-    setStatus('Oeffne ' + basename(filePath) + ' ...');
+    setStatus('Öffne ' + basename(filePath) + ' ...');
     let data;
     try {
       data = await window.api.readFile(filePath);
     } catch (e) {
-      alert('Fehler beim Oeffnen: ' + e.message);
-      setStatus('Fehler beim Oeffnen');
+      alert('Fehler beim Öffnen: ' + e.message);
+      setStatus('Fehler beim Öffnen');
       return;
     }
     if (!data || data.error) {
@@ -178,7 +178,7 @@
     }
     createTab(filePath, data);
     addRecent(filePath);
-    setStatus(basename(filePath) + ' geoeffnet');
+    setStatus(basename(filePath) + ' geöffnet');
   }
 
   function createTab(filePath, data) {
@@ -324,7 +324,7 @@
 
     tab.getPayload = () => ({ kind: 'docx', html: ed.innerHTML });
     if (data.messages && data.messages.length) {
-      setStatus('Word-Dokument geoeffnet (einige Stile wurden vereinfacht).');
+      setStatus('Word-Dokument geöffnet (einige Stile wurden vereinfacht).');
     }
   }
 
@@ -601,7 +601,7 @@
   function renderRecent() {
     const r = getRecent();
     els.recent.innerHTML = '';
-    if (!r.length) { els.recent.innerHTML = '<div class="muted">Noch nichts geoeffnet</div>'; return; }
+    if (!r.length) { els.recent.innerHTML = '<div class="muted">Noch nichts geöffnet</div>'; return; }
     r.forEach((p) => {
       const item = document.createElement('button');
       item.className = 'recent-item';

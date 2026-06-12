@@ -1,4 +1,4 @@
-# AllesOeffner
+# Der alles Öffner
 
 Ein Universal-Datei-Editor als Windows-Desktop-Programm (Electron). Oeffnet und
 bearbeitet Text, Code, Notizen, Word- und Excel-Dateien und zeigt PDFs an.

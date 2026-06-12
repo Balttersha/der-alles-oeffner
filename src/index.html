@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;" />
-  <title>AllesOeffner</title>
+  <title>Der alles Öffner</title>
 
   <!-- CodeMirror (Text/Code-Editor) -->
   <link rel="stylesheet" href="../node_modules/codemirror/lib/codemirror.css" />
@@ -19,10 +19,10 @@
     <header id="toolbar">
       <div class="brand">
         <span class="brand-dot"></span>
-        <span class="brand-name">AllesOeffner</span>
+        <span class="brand-name">Der alles Öffner</span>
       </div>
       <div class="tb-actions">
-        <button class="btn" id="btn-open" title="Oeffnen (Strg+O)">Oeffnen</button>
+        <button class="btn" id="btn-open" title="Öffnen (Strg+O)">Öffnen</button>
         <button class="btn" id="btn-new" title="Neu (Strg+N)">Neu</button>
         <button class="btn btn-primary" id="btn-save" title="Speichern (Strg+S)">Speichern</button>
         <button class="btn" id="btn-saveas" title="Speichern unter (Strg+Shift+S)">Speichern unter</button>
@@ -36,11 +36,11 @@
       <!-- Seitenleiste -->
       <aside id="sidebar">
         <div class="side-section">
-          <div class="side-title">Zuletzt geoeffnet</div>
+          <div class="side-title">Zuletzt geöffnet</div>
           <div id="recent-list"></div>
         </div>
         <div class="side-foot">
-          <div class="side-hint">Datei hierher ziehen<br/>oder "Oeffnen" klicken</div>
+          <div class="side-hint">Datei hierher ziehen<br/>oder "Öffnen" klicken</div>
         </div>
       </aside>
 
@@ -50,10 +50,10 @@
         <div id="editor-area">
           <div id="welcome">
             <div class="welcome-card">
-              <h1>AllesOeffner</h1>
+              <h1>Der alles Öffner</h1>
               <p>Text, Code, Notizen, Word, Excel und PDF an einem Ort.</p>
               <div class="welcome-actions">
-                <button class="btn btn-primary" id="welcome-open">Datei oeffnen</button>
+                <button class="btn btn-primary" id="welcome-open">Datei öffnen</button>
                 <button class="btn" id="welcome-new">Neue Notiz</button>
               </div>
               <p class="welcome-hint">Tipp: Datei einfach ins Fenster ziehen.</p>
