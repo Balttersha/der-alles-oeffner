@@ -41,7 +41,8 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] Excel: Formeln (=SUMME/MITTELWERT/MIN/MAX/ANZAHL + Arithmetik, sicher ohne eval)
 - [x] Excel: Sortieren (Spaltenkopf klicken) + Balkendiagramm
 - [x] Export-Brücken: Text/MD/Word → PDF + HTML + DOCX
-- [ ] Excel Zellformat (Farbe/Fett pro Zelle) + Filtern (offen)
+- [x] Excel Filtern (Spaltenfilter: Text + numerisch >,<,>=,<=,= ) — test-driven
+- [ ] Excel Zellformat (Farbe/Fett pro Zelle) (offen)
 
 ## Welle 5 — Windows-Integration  ✅ FERTIG
 - [x] Eigenes App-Icon (Dokumentstapel, Markenverlauf)
