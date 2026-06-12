@@ -7,11 +7,13 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   openDialog: () => ipcRenderer.invoke('dialog:open'),
   saveDialog: (opts) => ipcRenderer.invoke('dialog:save', opts),
-  readFile: (filePath) => ipcRenderer.invoke('file:read', filePath),
+  readFile: (filePath, encoding) => ipcRenderer.invoke('file:read', filePath, encoding),
   writeFile: (args) => ipcRenderer.invoke('file:write', args),
   formatCode: (args) => ipcRenderer.invoke('code:format', args),
   exportAs: (args) => ipcRenderer.invoke('export:as', args),
   zipExtract: (args) => ipcRenderer.invoke('zip:extract', args),
+  appInfo: () => ipcRenderer.invoke('app:info'),
+  onOpenFile: (callback) => ipcRenderer.on('open-file', (_e, p) => callback(p)),
   // Liefert den echten Dateipfad einer per Drag-and-Drop fallengelassenen Datei.
   getPathForFile: (file) => {
     try { return webUtils.getPathForFile(file); } catch (e) { return null; }

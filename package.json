@@ -34,11 +34,26 @@
       "node_modules/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "assets/icon.png"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    }
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Der alles Öffner"
+    },
+    "fileAssociations": [
+      { "ext": "txt", "name": "Textdatei", "role": "Editor" },
+      { "ext": "md", "name": "Markdown", "role": "Editor" },
+      { "ext": "json", "name": "JSON", "role": "Editor" },
+      { "ext": "csv", "name": "CSV", "role": "Editor" },
+      { "ext": "log", "name": "Logdatei", "role": "Editor" },
+      { "ext": "xml", "name": "XML", "role": "Editor" },
+      { "ext": "docx", "name": "Word-Dokument", "role": "Editor" },
+      { "ext": "xlsx", "name": "Excel-Tabelle", "role": "Editor" },
+      { "ext": "pdf", "name": "PDF-Dokument", "role": "Viewer" }
+    ]
   }
 }

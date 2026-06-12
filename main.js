@@ -117,7 +117,7 @@ async function listArchive(buffer) {
 // Datei lesen
 // ----------------------------------------------------------------------------
 
-async function readFile(filePath) {
+async function readFile(filePath, encoding) {
   const ext = extOf(filePath);
 
   try {
@@ -196,7 +196,15 @@ async function readFile(filePath) {
       const slice = buf.subarray(0, MAX);
       return { kind: 'hex', base64: slice.toString('base64'), size: buf.length, truncated: buf.length > MAX };
     }
-    return { kind: 'text', text: buf.toString('utf8'), language: ext };
+    const enc = (encoding === 'latin1' || encoding === 'win1252') ? 'latin1' : 'utf8';
+    const MAXTXT = 12 * 1024 * 1024; // 12 MB
+    if (buf.length > MAXTXT) {
+      return {
+        kind: 'text', text: buf.subarray(0, MAXTXT).toString(enc), language: ext,
+        readOnly: true, note: 'Große Datei – nur die ersten 12 MB werden angezeigt (schreibgeschützt).'
+      };
+    }
+    return { kind: 'text', text: buf.toString(enc), language: ext, encoding: enc };
   } catch (err) {
     return { kind: 'error', error: err.message };
   }
@@ -292,8 +300,14 @@ ipcMain.handle('dialog:save', async (_e, opts = {}) => {
   return res.filePath;
 });
 
-ipcMain.handle('file:read', async (_e, filePath) => readFile(filePath));
+ipcMain.handle('file:read', async (_e, filePath, encoding) => readFile(filePath, encoding));
 ipcMain.handle('file:write', async (_e, args) => writeFile(args));
+ipcMain.handle('app:info', async () => ({
+  version: app.getVersion(),
+  electron: process.versions.electron,
+  chrome: process.versions.chrome,
+  node: process.versions.node
+}));
 
 // Code formatieren (Prettier laeuft im Hauptprozess)
 ipcMain.handle('code:format', async (_e, { text, parser }) => {
@@ -441,6 +455,14 @@ function buildMenu() {
             if (w) w.webContents.send('menu', 'autosave:' + (mi.checked ? 'on' : 'off'));
           }
         },
+        {
+          label: 'Zeichensatz (Text neu laden)',
+          submenu: [
+            { label: 'UTF-8', click: send('encoding:utf8') },
+            { label: 'Latin-1 (ISO-8859-1)', click: send('encoding:latin1') },
+            { label: 'Windows-1252', click: send('encoding:win1252') }
+          ]
+        },
         { type: 'separator' },
         { role: 'reload', label: 'Neu laden' },
         { role: 'toggleDevTools', label: 'Entwicklertools' },
@@ -450,6 +472,15 @@ function buildMenu() {
         { role: 'zoomOut', label: 'Verkleinern' },
         { type: 'separator' },
         { role: 'togglefullscreen', label: 'Vollbild' }
+      ]
+    },
+    {
+      label: 'Hilfe',
+      submenu: [
+        { label: 'Tastatur-Kürzel', accelerator: 'CmdOrCtrl+/', click: send('cheatsheet') },
+        { type: 'separator' },
+        { label: 'Nach Updates suchen', click: send('checkUpdate') },
+        { label: 'Über Der alles Öffner', click: send('about') }
       ]
     }
   ];
@@ -468,6 +499,7 @@ function createWindow() {
     minHeight: 480,
     backgroundColor: '#15171c',
     title: 'Der alles Öffner',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -554,13 +586,54 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
-  buildMenu();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+// Datei-Pfad aus den Programmargumenten (Doppelklick / "Öffnen mit")
+function fileFromArgv(argv) {
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i];
+    try {
+      if (a && !a.startsWith('-') && a !== '.' && fs.existsSync(a) && fs.statSync(a).isFile()) return a;
+    } catch (e) { /* ignorieren */ }
+  }
+  return null;
+}
+let pendingFile = null;
+function openFromArgv(argv) {
+  const f = fileFromArgv(argv);
+  if (f && mainWindow) mainWindow.webContents.send('open-file', f);
+}
+
+// In Test-Modi (Screenshots) das Single-Instance-Lock NICHT erzwingen.
+const testRun = process.env.AO_CAPTURE || process.env.AO_SAVETEST;
+const gotLock = testRun ? true : app.requestSingleInstanceLock();
+
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+      openFromArgv(argv);
+    }
   });
-});
+  app.on('open-file', (e, p) => {
+    e.preventDefault();
+    if (mainWindow) mainWindow.webContents.send('open-file', p);
+    else pendingFile = p;
+  });
+
+  app.whenReady().then(() => {
+    buildMenu();
+    createWindow();
+    mainWindow.webContents.once('did-finish-load', () => {
+      openFromArgv(process.argv);
+      if (pendingFile) { mainWindow.webContents.send('open-file', pendingFile); pendingFile = null; }
+    });
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

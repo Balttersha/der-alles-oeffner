@@ -43,10 +43,11 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] Export-Brücken: Text/MD/Word → PDF + HTML + DOCX
 - [ ] Excel Zellformat (Farbe/Fett pro Zelle) + Filtern (offen)
 
-## Welle 5 — Windows-Integration
-- [ ] Eigenes App-Icon
-- [ ] Fertiger .exe-Installer
-- [ ] „Öffnen mit Der alles Öffner" + Doppelklick öffnet Datei (Single-Instance, argv)
-- [ ] Auto-Update
-- [ ] Encoding-Wahl & große Dateien streamen
-- [ ] Drucken/Robustheit-Feinschliff
+## Welle 5 — Windows-Integration  ✅ FERTIG
+- [x] Eigenes App-Icon (Dokumentstapel, Markenverlauf)
+- [x] .exe-Installer (electron-builder/NSIS, Desktop-Verknüpfung)
+- [x] „Öffnen mit Der alles Öffner" (fileAssociations) + Doppelklick öffnet Datei (argv)
+- [x] Single-Instance (zweite Instanz öffnet im selben Fenster)
+- [x] Encoding-Wahl (UTF-8 / Latin-1 / Windows-1252) + Großdatei-Schutz (>12 MB)
+- [x] Über-Dialog + Versions-/Update-Check (Auto-Download braucht Release-Server)
+- [~] Auto-Update: Code-Pfad + Hinweis vorhanden, voller Auto-Download braucht GitHub-Releases

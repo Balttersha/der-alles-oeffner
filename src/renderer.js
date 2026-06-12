@@ -1346,6 +1346,27 @@
     setStatus(res && res.ok ? 'Exportiert: ' + basename(filePath) : 'Export fehlgeschlagen: ' + (res && res.error));
   }
 
+  async function reopenWithEncoding(enc) {
+    const tab = current();
+    if (!tab || !tab.cm || !tab.path) { setStatus('Zeichensatz nur für gespeicherte Textdateien möglich'); return; }
+    const d = await window.api.readFile(tab.path, enc);
+    if (d && d.kind === 'text') { tab.cm.setValue(d.text); updateStats(); setStatus('Neu geladen als ' + enc.toUpperCase()); }
+  }
+
+  async function showAbout() {
+    const i = await window.api.appInfo();
+    showOverlay('Über Der alles Öffner',
+      '<p style="line-height:1.9">Version <b>' + i.version + '</b><br>Electron ' + i.electron + '<br>Chrome ' + i.chrome + '<br>Node ' + i.node +
+      '</p><p style="color:var(--muted)">Universal-Datei-Editor für Text, Code, Office (Word/Excel) und PDF.</p>');
+  }
+
+  async function checkUpdate() {
+    const i = await window.api.appInfo();
+    showOverlay('Nach Updates suchen',
+      '<p>Installierte Version: <b>' + i.version + '</b></p>' +
+      '<p style="color:var(--muted);line-height:1.6">Automatische Updates benötigen einen konfigurierten Release-Server (z. B. GitHub Releases). Die Anbindung ist im README beschrieben.</p>');
+  }
+
   async function formatActive() {
     const tab = current();
     if (!tab || !tab.cm || tab.readOnly) return;
@@ -1382,11 +1403,13 @@
     if (action.startsWith('accent:')) { setAccent(action.slice(7)); return; }
     if (action.startsWith('autosave:')) { setAutosave(action.slice(9) === 'on'); return; }
     if (action.startsWith('export:')) { exportAs(action.slice(7)); return; }
+    if (action.startsWith('encoding:')) { reopenWithEncoding(action.slice(9)); return; }
     const map = {
       open: openDialog, new: newDoc, save: saveActive, saveAs: saveAsActive,
       close: () => state.activeId && closeTab(state.activeId),
       reopen: reopenClosed, find: doFind, replace: doReplace, print: doPrint,
-      format: formatActive, zen: toggleZen, cheatsheet: toggleCheatsheet, toggleTheme
+      format: formatActive, zen: toggleZen, cheatsheet: toggleCheatsheet, toggleTheme,
+      about: showAbout, checkUpdate: checkUpdate
     };
     if (map[action]) map[action]();
   });
@@ -1395,6 +1418,9 @@
   $('#cheat-close').addEventListener('click', () => { els.cheatsheet.hidden = true; });
   els.cheatsheet.addEventListener('click', (e) => { if (e.target === els.cheatsheet) els.cheatsheet.hidden = true; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !els.cheatsheet.hidden) els.cheatsheet.hidden = true; });
+
+  // Datei per Doppelklick / "Öffnen mit" aus dem Betriebssystem
+  window.api.onOpenFile((p) => openPath(p));
 
   // Drag & Drop
   window.addEventListener('dragover', (e) => { e.preventDefault(); });
@@ -1435,6 +1461,7 @@
     setTheme, setAccent, cheatsheet: toggleCheatsheet, zen: toggleZen, tabCount: () => state.tabs.length,
     format: formatActive, preview2: togglePreview, kind: () => { const t = current(); return t ? t.kind : null; },
     pdf: () => { const t = current(); return t ? t.pdfActions : null; },
-    xlsx: () => { const t = current(); return t ? t.xlsxActions : null; }, exportAs
+    xlsx: () => { const t = current(); return t ? t.xlsxActions : null; }, exportAs,
+    about: showAbout, encoding: reopenWithEncoding
   };
 })();

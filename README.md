@@ -1,59 +1,98 @@
 # Der alles Öffner
 
-Ein Universal-Datei-Editor als Windows-Desktop-Programm (Electron). Oeffnet und
-bearbeitet Text, Code, Notizen, Word- und Excel-Dateien und zeigt PDFs an.
+Ein Universal-Datei-Editor als Windows-Desktop-Programm (Electron). Öffnet,
+bearbeitet und verwaltet Text, Code, Notizen, Word, Excel, PDF und mehr — alles
+in einem Fenster mit Tabs wie im Browser.
 
 ## Was kann das Programm?
 
-| Dateityp | Oeffnen | Bearbeiten | Speichern |
+| Dateityp | Öffnen | Bearbeiten | Speichern |
 |----------|:------:|:----------:|:---------:|
-| Text (.txt, .md, .log, .ini) | ✅ | ✅ voll | ✅ |
-| Code (.js, .py, .html, .css, .json, .xml, .sql, .yaml, .csv ...) | ✅ | ✅ voll + Syntax-Highlight | ✅ |
-| Markdown (.md) | ✅ | ✅ + Live-Vorschau | ✅ |
-| Word (.docx) | ✅ | ✅ Rich-Text (fett/kursiv, Ueberschriften, Listen) | ✅ |
-| Excel (.xlsx, .xls) | ✅ | ✅ Zellen bearbeiten, Zeilen/Spalten hinzufuegen | ✅ als .xlsx |
-| PDF (.pdf) | ✅ | Ansicht + Zoom | – |
+| Text (.txt, .md, .log, .ini …) | ✅ | ✅ voll | ✅ |
+| Code (.js, .ts, .py, .html, .css, .json, .xml, .sql, .yaml …) | ✅ | ✅ voll + Syntax-Highlight | ✅ |
+| Markdown (.md) | ✅ | ✅ + Live-Vorschau (nebeneinander) | ✅ |
+| JSON | ✅ | ✅ + aufklappbare Baum-Ansicht | ✅ |
+| CSV / TSV | ✅ | ✅ als Tabellen-Raster | ✅ |
+| Word (.docx) | ✅ | ✅ Rich-Text (Schrift, Farbe, Ausrichtung, Tabelle, Bild) | ✅ |
+| Excel (.xlsx, .xls) | ✅ | ✅ Zellen, Formeln, Sortieren, Diagramm | ✅ als .xlsx |
+| PDF (.pdf) | ✅ | ✅ Seiten drehen/löschen/sortieren/extrahieren, zusammenführen, markieren | ✅ |
 | Bilder (.png, .jpg, .gif, .webp, .svg) | ✅ | Ansicht | – |
+| Audio / Video (.mp3, .wav, .mp4, .webm …) | ✅ | Player | – |
+| Archive (.zip, .jar, .epub) | ✅ | Inhalt anzeigen, Einträge öffnen | – |
+| RTF / ODT / ODS / PPTX | ✅ | Text-Auszug (schreibgeschützt) | – |
+| Unbekannte/Binärdateien | ✅ | Hex-Viewer | – |
 
-## Bedienung
+## Bedienung & Kürzel
 
-- **Oeffnen:** Button "Oeffnen", `Strg+O`, oder Datei ins Fenster ziehen
-- **Neu:** Button "Neu" oder `Strg+N`
-- **Speichern:** `Strg+S` · **Speichern unter:** `Strg+Shift+S`
-- **Suchen:** `Strg+F` (in Text/Code)
-- **Tab schliessen:** `Strg+W`
-- **Hell/Dunkel:** `Strg+Shift+L`
-- **Mehrere Tabs** gleichzeitig wie im Browser
+- **Öffnen:** Button, `Strg+O`, Datei ins Fenster ziehen, oder Doppelklick im Explorer
+- **Neu:** `Strg+N` · **Speichern:** `Strg+S` · **Speichern unter:** `Strg+Shift+S`
+- **Drucken:** `Strg+P` · **Exportieren:** Menü Datei → Exportieren als (PDF/HTML/DOCX)
+- **Suchen:** `Strg+F` · **Ersetzen:** `Strg+H` · **Code formatieren:** `Strg+Alt+F`
+- **Tab schließen:** `Strg+W` · **Geschlossenen Tab öffnen:** `Strg+Shift+T`
+- **Zoom:** `Strg +/−/0` · **Hell/Dunkel:** `Strg+Shift+L` · **Zen-Modus:** `Strg+Shift+Z`
+- **Tastatur-Übersicht:** `Strg+/`
+- **Tabs** lassen sich per Drag sortieren und anheften
+- **Design:** 4 Themes (Dunkel/Hell/Mitternacht/Kontrast) + 5 Akzentfarben (Menü Ansicht → Design)
+- **Auto-Speichern** und **Sitzung wiederherstellen** (offene Tabs nach Neustart)
 
-## Starten
+## Highlights je Dateityp
+
+- **Excel/CSV:** Formeln mit `=` (`=SUMME(A2:A9)`, `=MITTELWERT`, `MIN`, `MAX`,
+  `ANZAHL` und `+ - * / ( )`), Spaltenkopf klicken zum Sortieren, Balkendiagramm.
+- **PDF:** Miniaturen-Leiste, Seiten drehen/löschen/neu sortieren (Drag)/extrahieren,
+  PDFs zusammenführen, Text suchen und exportieren, Bereiche gelb markieren.
+- **Word:** Fett/Kursiv/Unterstrichen, Schriftgröße, Textfarbe, Ausrichtung,
+  Überschriften, Listen, Tabelle und Bild einfügen, Rechtschreibprüfung (de).
+- **Markdown:** Editor links, gerenderte Vorschau rechts.
+
+## Starten (Entwicklung)
 
 ```bash
 npm install
 npm start
 ```
 
-## Als .exe bauen (Installer)
+## Als `.exe` bauen (Installer)
 
 ```bash
 npm run dist
 ```
 
-Der fertige Installer liegt danach im Ordner `dist/`.
+Der Installer landet in `dist/`. Er registriert Dateiverknüpfungen
+(„Öffnen mit Der alles Öffner") für txt, md, json, csv, log, xml, docx, xlsx, pdf
+und legt eine Desktop-Verknüpfung an.
+
+> **Hinweis Windows-Build:** electron-builder lädt das Paket `winCodeSign`, dessen
+> Entpacken macOS-Symlinks anlegt und dafür Admin-/Entwicklermodus-Rechte braucht.
+> Falls der Build mit „Cannot create symbolic link" abbricht: Windows-Entwicklermodus
+> aktivieren (Einstellungen → Datenschutz & Sicherheit → Für Entwickler) **oder** das
+> Cache-Archiv unter `%LOCALAPPDATA%\electron-builder\Cache\winCodeSign\*.7z` einmal
+> mit `7za x -snld` manuell entpacken; danach läuft der Build durch.
+
+## Auto-Update
+
+Der Versions-/Update-Check (Menü Hilfe → Nach Updates suchen) ist vorhanden. Für
+echtes automatisches Herunterladen muss ein Release-Server angebunden werden
+(z. B. GitHub Releases über `electron-updater` und ein `publish`-Eintrag in der
+Build-Konfiguration). Ohne diesen zeigt der Check nur die installierte Version.
 
 ## Ehrliche Grenzen (bewusst so gebaut)
 
-- **PDF** ist Ansicht-only: Anzeigen, Blaettern, Zoomen. Annotieren, Formulare
-  ausfuellen und Seiten verwalten sind als Phase 3 geplant.
-- **Word (.docx):** sehr komplexe Layouts (Spalten, Kopf-/Fusszeilen, eingebettete
-  Objekte) werden beim Lesen vereinfacht. Fuer Text, Ueberschriften und Listen
-  ist die Bearbeitung verlustarm.
-- **Excel (.xlsx):** es werden Zellwerte bearbeitet und gespeichert. Formeln und
-  Zellformatierung gehen beim Speichern verloren (nur Werte).
+- **PDF:** kein Umschreiben des Fließtextes (das kann kein Werkzeug verlustfrei).
+  Freihand-Zeichnen, Text-Notizen und Formular-Ausfüllen sind noch offen.
+- **Word:** sehr komplexe Layouts (Spalten, Kopf-/Fußzeilen, eingebettete Objekte)
+  werden beim Lesen vereinfacht; Text/Überschriften/Listen sind verlustarm.
+- **Excel:** gespeichert werden Werte und (neu eingegebene) Formeln als Werte;
+  Zellformatierung aus der Originaldatei geht beim Speichern verloren.
+- **RTF/ODT/ODS/PPTX:** Text-Auszug zum Lesen, keine Bearbeitung.
+- **Große Textdateien (>12 MB):** werden gekürzt und schreibgeschützt angezeigt.
 
 ## Architektur
 
-- `main.js` – Electron-Hauptprozess: Fenster, Menue, gesamte Datei-I/O
-- `preload.js` – sichere Bruecke (contextBridge) zwischen Frontend und Node
-- `src/index.html`, `src/styles.css`, `src/renderer.js` – Oberflaeche & Logik
-- Bibliotheken: CodeMirror (Editor), mammoth + html-to-docx (Word),
-  SheetJS/xlsx (Excel), pdf.js (PDF), marked (Markdown-Vorschau)
+- `main.js` – Electron-Hauptprozess: Fenster, Menü, gesamte Datei-I/O, Export, Formeln-IPC
+- `preload.js` – sichere Brücke (contextBridge) zwischen Frontend und Node
+- `src/index.html`, `src/styles.css`, `src/renderer.js` – Oberfläche & Logik
+- Bibliotheken: CodeMirror (Editor), mammoth + html-to-docx (Word), SheetJS/xlsx
+  (Excel), pdf.js + pdf-lib (PDF), marked (Markdown), prettier (Formatieren),
+  jszip (Archive/Office-Auszug)
+- `_build/` – Roadmap, Learnings, Verifikations-Screenshots (nicht im Installer)
