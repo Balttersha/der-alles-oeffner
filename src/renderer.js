@@ -57,7 +57,7 @@
 
   const KIND_LABEL = {
     text: 'Text / Code', docx: 'Word-Dokument', xlsx: 'Excel-Tabelle', csv: 'CSV-Tabelle',
-    pdf: 'PDF (Ansicht)', image: 'Bild (Ansicht)', media: 'Medien (Ansicht)',
+    pdf: 'PDF (Seiten-Editor)', image: 'Bild (Ansicht)', media: 'Medien (Ansicht)',
     zip: 'Archiv (Ansicht)', hex: 'Hex (Ansicht)'
   };
 
@@ -334,6 +334,22 @@
     activate(id);
   }
 
+  // Neuen, noch nicht gespeicherten Tab aus erzeugten Daten oeffnen (z.B. PDF-Auszug, Text-Export)
+  function openSynthetic(name, kind, data) {
+    const id = uid();
+    const pane = document.createElement('div');
+    pane.className = 'pane';
+    pane.dataset.id = id;
+    els.area.appendChild(pane);
+    const tab = { id, path: null, untitled: true, name, kind, dirty: true, el: pane, readOnly: false };
+    if (kind === 'pdf') buildPdf(tab, pane, data);
+    else buildText(tab, pane, data);
+    state.tabs.push(tab);
+    renderTabs();
+    activate(id);
+    return tab;
+  }
+
   // ---------------------------------------------------------------------------
   // Ansicht: Text / Code (CodeMirror)
   // ---------------------------------------------------------------------------
@@ -579,76 +595,288 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Ansicht: PDF (nur Anzeige)
+  // Ansicht: PDF (ansehen + Seiten verwalten + markieren)
   // ---------------------------------------------------------------------------
 
+  function bytesFromBase64(b64) {
+    const raw = atob(b64);
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return arr;
+  }
+  function base64FromBytes(bytes) {
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
   function buildPdf(tab, pane, data) {
-    tab.readOnly = true;
+    tab.readOnly = false;
+    tab.pdfBytes = bytesFromBase64(data.base64);
+    let scale = 1.1;
+    let pdfDoc = null;
+    let selectedPage = 0;
+    let highlightMode = false;
+
+    const mkBtn = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.className = 'btn'; b.textContent = label; if (title) b.title = title;
+      b.addEventListener('click', fn);
+      return b;
+    };
+
     const toolbar = document.createElement('div');
     toolbar.className = 'pdf-toolbar';
     const info = document.createElement('span');
     info.textContent = 'Lade PDF ...';
-    const spacer = document.createElement('span');
-    spacer.style.flex = '1';
-    const zoomOut = mkBtn('−', () => { scale = Math.max(0.4, scale - 0.2); renderAll(); });
-    const zoomLabel = document.createElement('span');
-    const zoomIn = mkBtn('+', () => { scale = Math.min(3, scale + 0.2); renderAll(); });
-    const badge = document.createElement('span');
-    badge.className = 'readonly-badge';
-    badge.textContent = 'Ansicht';
-    toolbar.append(info, spacer, zoomOut, zoomLabel, zoomIn, badge);
+    const search = document.createElement('input');
+    search.className = 'pdf-search'; search.placeholder = 'Im PDF suchen ...';
+    search.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(search.value); });
+    const spacer = document.createElement('span'); spacer.style.flex = '1';
+    const zoomLabel = document.createElement('span'); zoomLabel.className = 'pdf-zoom';
+    const btnHl = mkBtn('Markieren', 'Bereich gelb markieren', () => {
+      highlightMode = !highlightMode;
+      btnHl.classList.toggle('btn-primary', highlightMode);
+      body.classList.toggle('hl-mode', highlightMode);
+      setStatus(highlightMode ? 'Markier-Modus: Bereich aufziehen' : 'Markier-Modus aus');
+    });
 
+    toolbar.append(
+      info, search, spacer,
+      mkBtn('−', 'Verkleinern', () => { scale = Math.max(0.4, scale - 0.15); renderPages(); }),
+      zoomLabel,
+      mkBtn('+', 'Vergrößern', () => { scale = Math.min(3, scale + 0.15); renderPages(); }),
+      mkBtn('⟳ Drehen', 'Seite drehen', () => guard(rotatePage)),
+      mkBtn('Löschen', 'Seite löschen', () => guard(deletePage)),
+      mkBtn('Extrahieren', 'Seite als neue PDF', () => guard(extractPage)),
+      mkBtn('Zusammenführen', 'Weitere PDF anhängen', () => guard(mergePdf)),
+      mkBtn('Teilen', 'Aktuelle Seite herauslösen', () => guard(extractPage)),
+      btnHl,
+      mkBtn('Text exportieren', 'Gesamten Text als Notiz', () => guard(exportText))
+    );
+
+    const body = document.createElement('div');
+    body.className = 'pdf-body';
+    const thumbs = document.createElement('div');
+    thumbs.className = 'pdf-thumbs';
     const cont = document.createElement('div');
     cont.className = 'pdf-pages';
+    body.append(thumbs, cont);
     pane.appendChild(toolbar);
-    pane.appendChild(cont);
+    pane.appendChild(body);
 
-    let scale = 1.25;
-    let pdfDoc = null;
-
-    function mkBtn(label, fn) {
-      const b = document.createElement('button');
-      b.className = 'btn';
-      b.textContent = label;
-      b.addEventListener('click', fn);
-      return b;
+    async function guard(fn) {
+      try { await fn(); } catch (e) { setStatus('PDF-Aktion fehlgeschlagen: ' + e.message); }
     }
 
-    function bytesFromBase64(b64) {
-      const raw = atob(b64);
-      const arr = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-      return arr;
+    async function reload() {
+      pdfDoc = await pdfjsLib.getDocument({ data: tab.pdfBytes.slice() }).promise;
+      info.textContent = pdfDoc.numPages + ' Seite(n)';
+      if (selectedPage >= pdfDoc.numPages) selectedPage = pdfDoc.numPages - 1;
+      await renderThumbs();
+      await renderPages();
     }
 
-    async function renderAll() {
+    async function renderThumbs() {
+      thumbs.innerHTML = '';
+      for (let n = 1; n <= pdfDoc.numPages; n++) {
+        const page = await pdfDoc.getPage(n);
+        const vp = page.getViewport({ scale: 0.2 });
+        const c = document.createElement('canvas');
+        c.className = 'pdf-thumb' + (n - 1 === selectedPage ? ' selected' : '');
+        c.width = vp.width; c.height = vp.height;
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        const wrap = document.createElement('div');
+        wrap.className = 'pdf-thumb-wrap' + (n - 1 === selectedPage ? ' selected' : '');
+        wrap.draggable = true;
+        const num = document.createElement('span'); num.className = 'pdf-thumb-num'; num.textContent = n;
+        wrap.append(c, num);
+        const idx = n - 1;
+        wrap.addEventListener('click', () => { selectedPage = idx; markSelected(); scrollToPage(idx); });
+        wrap.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/pdf-page', String(idx)));
+        wrap.addEventListener('dragover', (e) => { e.preventDefault(); wrap.classList.add('drag-over'); });
+        wrap.addEventListener('dragleave', () => wrap.classList.remove('drag-over'));
+        wrap.addEventListener('drop', (e) => {
+          e.preventDefault(); wrap.classList.remove('drag-over');
+          const from = parseInt(e.dataTransfer.getData('text/pdf-page'));
+          if (!isNaN(from) && from !== idx) guard(() => reorderPages(from, idx));
+        });
+        thumbs.appendChild(wrap);
+      }
+    }
+
+    function markSelected() {
+      [...thumbs.children].forEach((w, i) => {
+        w.classList.toggle('selected', i === selectedPage);
+        const c = w.querySelector('canvas'); if (c) c.classList.toggle('selected', i === selectedPage);
+      });
+    }
+
+    function scrollToPage(idx) {
+      const el = cont.children[idx];
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function renderPages() {
       if (!pdfDoc) return;
       zoomLabel.textContent = Math.round(scale * 100) + '%';
       cont.innerHTML = '';
       for (let n = 1; n <= pdfDoc.numPages; n++) {
         const page = await pdfDoc.getPage(n);
         const viewport = page.getViewport({ scale });
+        const wrap = document.createElement('div');
+        wrap.className = 'pdf-page-wrap';
+        wrap.style.width = viewport.width + 'px';
+        wrap.style.height = viewport.height + 'px';
         const canvas = document.createElement('canvas');
         canvas.className = 'pdf-page';
-        const ctx = canvas.getContext('2d');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        cont.appendChild(canvas);
-        await page.render({ canvasContext: ctx, viewport }).promise;
+        canvas.width = viewport.width; canvas.height = viewport.height;
+        wrap.appendChild(canvas);
+        cont.appendChild(wrap);
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        attachHighlight(wrap, n - 1);
       }
     }
 
-    (async () => {
-      try {
-        pdfDoc = await pdfjsLib.getDocument({ data: bytesFromBase64(data.base64) }).promise;
-        info.textContent = pdfDoc.numPages + ' Seite(n)';
-        await renderAll();
-      } catch (err) {
-        info.textContent = 'PDF konnte nicht geladen werden: ' + err.message;
+    // Markieren: Rechteck aufziehen -> als gelbe Flaeche ins PDF backen
+    function attachHighlight(wrap, pageIndex) {
+      let start = null, preview = null;
+      wrap.addEventListener('mousedown', (e) => {
+        if (!highlightMode) return;
+        const r = wrap.getBoundingClientRect();
+        start = { x: e.clientX - r.left, y: e.clientY - r.top };
+        preview = document.createElement('div');
+        preview.className = 'hl-preview';
+        wrap.appendChild(preview);
+        e.preventDefault();
+      });
+      wrap.addEventListener('mousemove', (e) => {
+        if (!start || !preview) return;
+        const r = wrap.getBoundingClientRect();
+        const x = e.clientX - r.left, y = e.clientY - r.top;
+        preview.style.left = Math.min(start.x, x) + 'px';
+        preview.style.top = Math.min(start.y, y) + 'px';
+        preview.style.width = Math.abs(x - start.x) + 'px';
+        preview.style.height = Math.abs(y - start.y) + 'px';
+      });
+      wrap.addEventListener('mouseup', (e) => {
+        if (!start || !preview) return;
+        const r = wrap.getBoundingClientRect();
+        const end = { x: e.clientX - r.left, y: e.clientY - r.top };
+        preview.remove(); preview = null;
+        const rect = start; start = null;
+        if (Math.abs(end.x - rect.x) > 5 && Math.abs(end.y - rect.y) > 5) {
+          guard(() => bakeHighlight(pageIndex, { x0: rect.x, y0: rect.y, x1: end.x, y1: end.y }));
+        }
+      });
+    }
+
+    async function bakeHighlight(pageIndex, rc) {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      const pg = src.getPage(pageIndex);
+      const x0 = Math.min(rc.x0, rc.x1) / scale, x1 = Math.max(rc.x0, rc.x1) / scale;
+      const y0 = Math.min(rc.y0, rc.y1) / scale, y1 = Math.max(rc.y0, rc.y1) / scale;
+      const ph = pg.getHeight();
+      pg.drawRectangle({ x: x0, y: ph - y1, width: x1 - x0, height: y1 - y0, color: PDFLib.rgb(1, 0.9, 0.2), opacity: 0.4 });
+      tab.pdfBytes = await src.save(); markDirty(tab); await reload();
+      setStatus('Markierung hinzugefügt');
+    }
+
+    async function rotatePage() {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      const pg = src.getPage(selectedPage);
+      pg.setRotation(PDFLib.degrees((pg.getRotation().angle + 90) % 360));
+      tab.pdfBytes = await src.save(); markDirty(tab); await reload();
+      setStatus('Seite ' + (selectedPage + 1) + ' gedreht');
+    }
+
+    async function deletePage() {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      if (src.getPageCount() <= 1) { setStatus('Die letzte Seite kann nicht gelöscht werden'); return; }
+      src.removePage(selectedPage);
+      tab.pdfBytes = await src.save(); markDirty(tab);
+      selectedPage = Math.max(0, selectedPage - 1); await reload();
+      setStatus('Seite gelöscht');
+    }
+
+    async function extractPage() {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      const out = await PDFLib.PDFDocument.create();
+      const [p] = await out.copyPages(src, [selectedPage]);
+      out.addPage(p);
+      const bytes = await out.save();
+      openSynthetic('Seite-' + (selectedPage + 1) + '.pdf', 'pdf', { kind: 'pdf', base64: base64FromBytes(bytes) });
+    }
+
+    async function mergePdf() {
+      const paths = await window.api.openDialog();
+      if (!paths) return;
+      for (const p of paths) {
+        if (extname(p) !== 'pdf') continue;
+        const d = await window.api.readFile(p);
+        if (!d || d.kind !== 'pdf') continue;
+        const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+        const add = await PDFLib.PDFDocument.load(bytesFromBase64(d.base64));
+        const copied = await src.copyPages(add, add.getPageIndices());
+        copied.forEach((pg) => src.addPage(pg));
+        tab.pdfBytes = await src.save(); markDirty(tab);
       }
+      await reload();
+      setStatus('PDF(s) angehängt');
+    }
+
+    async function exportText() {
+      let out = '';
+      for (let n = 1; n <= pdfDoc.numPages; n++) {
+        const page = await pdfDoc.getPage(n);
+        const tc = await page.getTextContent();
+        out += tc.items.map((i) => i.str).join(' ') + '\n\n';
+      }
+      openSynthetic((tab.name.replace(/\.pdf$/i, '') || 'pdf') + '.txt', 'text', { kind: 'text', text: out.trim(), language: null });
+    }
+
+    async function doSearch(q) {
+      if (!q) return;
+      const needle = q.toLowerCase();
+      for (let n = 1; n <= pdfDoc.numPages; n++) {
+        const page = await pdfDoc.getPage(n);
+        const tc = await page.getTextContent();
+        if (tc.items.map((i) => i.str).join(' ').toLowerCase().includes(needle)) {
+          selectedPage = n - 1; markSelected(); scrollToPage(n - 1);
+          setStatus('Gefunden auf Seite ' + n); return;
+        }
+      }
+      setStatus('Nicht gefunden: ' + q);
+    }
+
+    async function reorderPages(from, to) {
+      const src = await PDFLib.PDFDocument.load(tab.pdfBytes);
+      const out = await PDFLib.PDFDocument.create();
+      const order = [...Array(src.getPageCount()).keys()];
+      const [m] = order.splice(from, 1); order.splice(to, 0, m);
+      const copied = await out.copyPages(src, order);
+      copied.forEach((p) => out.addPage(p));
+      tab.pdfBytes = await out.save(); markDirty(tab);
+      selectedPage = to; await reload();
+      setStatus('Seiten neu sortiert');
+    }
+
+    (async () => {
+      try { await reload(); }
+      catch (err) { info.textContent = 'PDF konnte nicht geladen werden: ' + err.message; }
     })();
 
-    tab.getPayload = () => null;
+    tab.getPayload = () => ({ kind: 'pdf', base64: base64FromBytes(tab.pdfBytes) });
+    tab.pdfActions = {
+      rotate: () => guard(rotatePage), del: () => guard(deletePage),
+      extract: () => guard(extractPage), merge: () => guard(mergePdf),
+      exportText: () => guard(exportText), search: (q) => doSearch(q),
+      select: (i) => { selectedPage = i; markSelected(); },
+      pages: () => (pdfDoc ? pdfDoc.numPages : 0)
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -755,6 +983,7 @@
       case 'docx': return [{ name: 'Word-Dokument', extensions: ['docx'] }];
       case 'xlsx': return [{ name: 'Excel-Tabelle', extensions: ['xlsx'] }];
       case 'csv': return [{ name: 'CSV-Datei', extensions: ['csv'] }, { name: 'TSV-Datei', extensions: ['tsv'] }];
+      case 'pdf': return [{ name: 'PDF-Dokument', extensions: ['pdf'] }];
       case 'text': {
         const ext = extname(path) || 'txt';
         return [{ name: 'Aktueller Typ', extensions: [ext] }, { name: 'Textdatei', extensions: ['txt'] }, { name: 'Alle Dateien', extensions: ['*'] }];
@@ -774,7 +1003,8 @@
   async function saveAsActive() {
     const tab = current();
     if (!tab || tab.readOnly) return;
-    const def = tab.path || (tab.name.includes('.') ? tab.name : tab.name + (tab.kind === 'docx' ? '.docx' : tab.kind === 'xlsx' ? '.xlsx' : '.txt'));
+    const extByKind = { docx: '.docx', xlsx: '.xlsx', csv: '.csv', pdf: '.pdf' };
+    const def = tab.path || (tab.name.includes('.') ? tab.name : tab.name + (extByKind[tab.kind] || '.txt'));
     const filePath = await window.api.saveDialog({ defaultPath: def, filters: filtersForKind(tab.kind, def) });
     if (!filePath) return;
     const ok = await writeTab(tab, filePath);
@@ -975,6 +1205,7 @@
     getCM: () => { const t = current(); return t && t.cm ? t.cm.getValue() : null; },
     setCell: (r, c, v) => { const t = current(); if (t && t.sheets) t.sheets[t.activeSheet].data[r][c] = v; },
     setTheme, setAccent, cheatsheet: toggleCheatsheet, zen: toggleZen, tabCount: () => state.tabs.length,
-    format: formatActive, preview2: togglePreview, kind: () => { const t = current(); return t ? t.kind : null; }
+    format: formatActive, preview2: togglePreview, kind: () => { const t = current(); return t ? t.kind : null; },
+    pdf: () => { const t = current(); return t ? t.pdfActions : null; }
   };
 })();

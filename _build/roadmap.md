@@ -25,14 +25,16 @@ Status: [ ] offen · [~] in Arbeit · [x] fertig + verifiziert
 - [x] EPUB-Ansicht (über Archiv-Browser)
 - [x] PowerPoint (.pptx) Text-Vorschau (schreibgeschützt)
 
-## Welle 3 — PDF ausbauen
-- [ ] Seiten-Miniaturen-Leiste
-- [ ] Text im PDF suchen & kopieren
-- [ ] Seiten verwalten: drehen, löschen, neu sortieren, extrahieren
-- [ ] PDFs zusammenführen / teilen
-- [ ] PDF → Text/Word exportieren
-- [ ] Annotieren (markieren/Notiz/zeichnen)
-- [ ] Formulare ausfüllen
+## Welle 3 — PDF ausbauen  ✅ KERN FERTIG
+- [x] Seiten-Miniaturen-Leiste (klickbar, Drag-Sortieren)
+- [x] Text im PDF suchen (springt zur Seite)
+- [x] Seiten verwalten: drehen, löschen, neu sortieren, extrahieren
+- [x] PDFs zusammenführen + Seite herauslösen (Teilen)
+- [x] PDF → Text exportieren (als neue Notiz)
+- [x] Annotieren: Bereich gelb markieren (ins PDF gebacken)
+- [x] PDF speicherbar (geänderte Seiten als .pdf schreiben)
+- [ ] Freihand-Zeichnen + Text-Notizen (offen, größer)
+- [ ] Formulare ausfüllen (offen, größer)
 
 ## Welle 4 — Office tiefer
 - [ ] Word: Schriftgröße/-farbe, Ausrichtung, Tabelle/Bild einfügen, Rechtschreibung

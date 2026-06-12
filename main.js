@@ -240,6 +240,11 @@ async function writeFile(args) {
       return { ok: true };
     }
 
+    if (kind === 'pdf') {
+      fs.writeFileSync(filePath, Buffer.from(args.base64, 'base64'));
+      return { ok: true };
+    }
+
     if (kind === 'csv') {
       const XLSX = require('xlsx');
       const ws = XLSX.utils.aoa_to_sheet((args.sheets && args.sheets[0] && args.sheets[0].data) || [['']]);
@@ -497,7 +502,7 @@ function createWindow() {
         }
         if (process.env.AO_EVAL) {
           await mainWindow.webContents.executeJavaScript(process.env.AO_EVAL);
-          await wait(500);
+          await wait(Number(process.env.AO_EVALWAIT) || 600);
         }
         const img = await mainWindow.webContents.capturePage();
         const png = img.toPNG();

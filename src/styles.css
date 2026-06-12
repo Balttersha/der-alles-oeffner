@@ -493,3 +493,38 @@ body.light .media-pane { background: #e7eaf0; }
 .jt-error { color: var(--danger); }
 .md-preview summary { cursor: pointer; }
 .md-preview summary:hover { color: var(--accent); }
+
+/* ======================================================================
+   Welle 3 — PDF-Editor (Miniaturen, Seiten verwalten, markieren)
+   ====================================================================== */
+.pdf-toolbar { flex-wrap: wrap; gap: 6px; }
+.pdf-toolbar .btn { padding: 5px 10px; font-size: 12.5px; }
+.pdf-search {
+  background: var(--bg-3); border: 1px solid var(--line-2); color: var(--text);
+  border-radius: 6px; padding: 5px 9px; font-size: 12.5px; min-width: 150px;
+}
+.pdf-zoom { min-width: 46px; text-align: center; color: var(--muted); }
+
+.pdf-body { flex: 1; min-height: 0; display: flex; }
+.pdf-thumbs {
+  width: 150px; flex: 0 0 150px; overflow-y: auto;
+  background: var(--bg-2); border-right: 1px solid var(--line); padding: 10px 8px;
+}
+.pdf-thumb-wrap {
+  position: relative; margin: 0 auto 10px; cursor: pointer;
+  border: 2px solid transparent; border-radius: 4px; width: fit-content;
+}
+.pdf-thumb-wrap.selected { border-color: var(--accent); }
+.pdf-thumb-wrap.drag-over { box-shadow: 0 -3px 0 var(--accent); }
+.pdf-thumb { display: block; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+.pdf-thumb-num {
+  position: absolute; bottom: 3px; right: 3px; background: rgba(0,0,0,0.65);
+  color: #fff; font-size: 10px; padding: 0 5px; border-radius: 3px;
+}
+.pdf-page-wrap { position: relative; margin: 0 auto 18px; }
+.pdf-page-wrap canvas.pdf-page { margin: 0; display: block; }
+.pdf-body.hl-mode .pdf-page-wrap { cursor: crosshair; }
+.hl-preview {
+  position: absolute; background: rgba(255,230,0,0.35);
+  border: 1px solid rgba(200,170,0,0.8); pointer-events: none;
+}
